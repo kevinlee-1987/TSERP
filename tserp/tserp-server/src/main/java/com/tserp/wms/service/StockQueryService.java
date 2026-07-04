@@ -21,4 +21,10 @@ public interface StockQueryService {
 
     /** 更新单册参考价（批量重算用） */
     void updateRefPrice(Long itemId, java.math.BigDecimal refPrice);
+
+    /** 批次内全部册 ID（按 ID 升序，结批分摊差额记末件依赖此顺序） */
+    List<Long> listItemIdsByBatch(Long purchaseBatchId);
+
+    /** 批量更新成本分摊（结批用） */
+    void updateCostAllocated(java.util.Collection<Long> itemIds, java.math.BigDecimal cost);
 }

@@ -55,4 +55,23 @@ public class StockQueryServiceImpl implements StockQueryService {
         update.setRefPrice(refPrice);
         bookItemMapper.updateById(update);
     }
+
+    @Override
+    public List<Long> listItemIdsByBatch(Long purchaseBatchId) {
+        return bookItemMapper.selectObjs(Wrappers.<BookItem>query()
+                        .select("id")
+                        .eq("purchase_batch_id", purchaseBatchId)
+                        .orderByAsc("id"))
+                .stream().map(o -> Long.valueOf(o.toString())).toList();
+    }
+
+    @Override
+    public void updateCostAllocated(java.util.Collection<Long> itemIds, java.math.BigDecimal cost) {
+        if (itemIds.isEmpty()) {
+            return;
+        }
+        BookItem update = new BookItem();
+        update.setCostAllocated(cost);
+        bookItemMapper.update(update, Wrappers.<BookItem>lambdaQuery().in(BookItem::getId, itemIds));
+    }
 }
