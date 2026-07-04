@@ -38,7 +38,7 @@ export const asyncRoutes: RouteRecordRaw[] = [
       {
         path: 'pricing',
         name: 'Pricing',
-        component: Placeholder,
+        component: () => import('@/views/pricing/index.vue'),
         meta: { title: '定价规则', icon: 'PriceTag' },
       },
       {

@@ -41,4 +41,18 @@ public class StockQueryServiceImpl implements StockQueryService {
                         BookItem::getConditionGrade,
                         Collectors.summingInt(i -> 1)));
     }
+
+    @Override
+    public List<BookItem> listPriceableItems() {
+        return bookItemMapper.selectList(Wrappers.<BookItem>lambdaQuery()
+                .in(BookItem::getStatus, BookItemStatus.INBOUND.name(), BookItemStatus.IN_STOCK.name()));
+    }
+
+    @Override
+    public void updateRefPrice(Long itemId, java.math.BigDecimal refPrice) {
+        BookItem update = new BookItem();
+        update.setId(itemId);
+        update.setRefPrice(refPrice);
+        bookItemMapper.updateById(update);
+    }
 }

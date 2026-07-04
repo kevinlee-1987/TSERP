@@ -7,6 +7,8 @@ import com.tserp.api.enums.ScanSuggestion;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.impl.ScanServiceImpl;
 import com.tserp.common.exception.BizException;
+import com.tserp.pricing.engine.PricingEngine;
+import com.tserp.pricing.engine.PricingResult;
 import com.tserp.pricing.service.PriceService;
 import com.tserp.wms.service.StockQueryService;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +47,9 @@ class ScanServiceTest {
     @Mock
     private StockQueryService stockQueryService;
 
+    @Mock
+    private PricingEngine pricingEngine;
+
     @InjectMocks
     private ScanServiceImpl scanService;
 
@@ -55,28 +60,36 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("命中正常书目 → 返回书目, 定价未接入前 suggestion=MANUAL")
+    @DisplayName("命中正常书目 → 返回书目与定价引擎结果")
     void hitNormal() {
         BookCatalog c = new BookCatalog();
         c.setIsbn13("9787020002207");
         c.setTitle("红楼梦");
         c.setStatus(CatalogStatus.NORMAL.getCode());
         when(catalogService.matchByIsbn("9787020002207")).thenReturn(Optional.of(c));
+        when(pricingEngine.evaluate(any(), any(), any(), any(), any())).thenReturn(
+                PricingResult.builder()
+                        .refPrice(new java.math.BigDecimal("20.00"))
+                        .buyPrice(new java.math.BigDecimal("6.00"))
+                        .suggestion(ScanSuggestion.BUY).build());
 
         ScanVO vo = scanService.scan(req("9787020002207"));
 
         assertNotNull(vo.getCatalog());
         assertEquals("红楼梦", vo.getCatalog().getTitle());
-        assertEquals(ScanSuggestion.MANUAL, vo.getSuggestion());
+        assertEquals(ScanSuggestion.BUY, vo.getSuggestion());
+        assertEquals(new java.math.BigDecimal("20.00"), vo.getRefPrice());
     }
 
     @Test
-    @DisplayName("命中黑名单书目 → suggestion=REJECT")
+    @DisplayName("命中黑名单书目 → 引擎判 REJECT 透传")
     void hitBlacklist() {
         BookCatalog c = new BookCatalog();
         c.setIsbn13("9787020002207");
         c.setStatus(CatalogStatus.BLACKLIST.getCode());
         when(catalogService.matchByIsbn(any())).thenReturn(Optional.of(c));
+        when(pricingEngine.evaluate(any(), any(), any(), any(), any())).thenReturn(
+                PricingResult.builder().suggestion(ScanSuggestion.REJECT).build());
 
         assertEquals(ScanSuggestion.REJECT, scanService.scan(req("9787020002207")).getSuggestion());
     }

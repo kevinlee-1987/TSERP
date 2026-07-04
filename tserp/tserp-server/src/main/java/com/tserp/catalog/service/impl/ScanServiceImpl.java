@@ -1,9 +1,9 @@
 package com.tserp.catalog.service.impl;
 
 import com.tserp.api.dto.scan.CatalogVO;
+import com.tserp.api.dto.scan.PriceInfoVO;
 import com.tserp.api.dto.scan.ScanRequest;
 import com.tserp.api.dto.scan.ScanVO;
-import com.tserp.api.enums.CatalogStatus;
 import com.tserp.api.enums.ScanSuggestion;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.BookCatalogService;
@@ -11,9 +11,12 @@ import com.tserp.catalog.service.ScanService;
 import com.tserp.common.exception.BizException;
 import com.tserp.common.exception.ErrorCode;
 import com.tserp.common.util.IsbnUtil;
+import com.tserp.pricing.engine.PricingEngine;
+import com.tserp.pricing.engine.PricingResult;
 import com.tserp.pricing.service.PriceService;
 import com.tserp.wms.service.StockQueryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -28,6 +31,11 @@ public class ScanServiceImpl implements ScanService {
     private final BookCatalogService catalogService;
     private final PriceService priceService;
     private final StockQueryService stockQueryService;
+    private final PricingEngine pricingEngine;
+
+    /** 扫码时品相未定，参考价按基准品相计算（入库时按实际品相重算） */
+    @Value("${tserp.pricing.scan-default-grade:P9}")
+    private String scanDefaultGrade;
 
     @Override
     public ScanVO scan(ScanRequest req) {
@@ -37,29 +45,29 @@ public class ScanServiceImpl implements ScanService {
         }
         String isbn13 = IsbnUtil.normalize(req.getCode());
 
+        // 价格读路径：Redis→快照→异步入队；未命中为 null，PDA 下拉重查
+        PriceInfoVO priceInfo = priceService.getPriceInfo(isbn13).orElse(null);
+
         Optional<BookCatalog> catalog = catalogService.matchByIsbn(isbn13);
         if (catalog.isEmpty()) {
-            // 全未命中：已入待建档队列，转人工（价格照常走读路径，便于建档后直接可用）
+            // 全未命中：已入待建档队列，转人工
             return ScanVO.builder()
-                    .priceInfo(priceService.getPriceInfo(isbn13).orElse(null))
+                    .priceInfo(priceInfo)
                     .suggestion(ScanSuggestion.MANUAL)
                     .inStockCount(stockQueryService.countInStockByGrade(isbn13))
                     .build();
         }
 
         BookCatalog c = catalog.get();
-        ScanSuggestion suggestion = CatalogStatus.BLACKLIST.getCode().equals(c.getStatus())
-                ? ScanSuggestion.REJECT
-                // 定价引擎未接入(T1.3)前，命中书目一律转人工判断
-                : ScanSuggestion.MANUAL;
+        PricingResult pricing = pricingEngine.evaluate(
+                isbn13, c.getStatus(), c.getOrigPrice(), scanDefaultGrade, priceInfo);
 
         return ScanVO.builder()
                 .catalog(toVO(c))
-                // 读路径：Redis→快照→异步入队；未命中为 null，PDA 下拉重查
-                .priceInfo(priceService.getPriceInfo(isbn13).orElse(null))
-                .refPrice(null)    // T1.3 PricingEngine 接入
-                .buyPrice(null)
-                .suggestion(suggestion)
+                .priceInfo(priceInfo)
+                .refPrice(pricing.getRefPrice())
+                .buyPrice(pricing.getBuyPrice())
+                .suggestion(pricing.getSuggestion())
                 .inStockCount(stockQueryService.countInStockByGrade(isbn13))
                 .build();
     }

@@ -15,4 +15,10 @@ public interface StockQueryService {
 
     /** 同 ISBN 各品相在库数量，如 {"P9":3,"P8":5} — scan 返回 inStockCount */
     Map<String, Integer> countInStockByGrade(String isbn13);
+
+    /** 可定价册（INBOUND/IN_STOCK）— 定价规则批量重算的范围 */
+    List<com.tserp.wms.entity.BookItem> listPriceableItems();
+
+    /** 更新单册参考价（批量重算用） */
+    void updateRefPrice(Long itemId, java.math.BigDecimal refPrice);
 }
