@@ -76,4 +76,42 @@ public class BookItemServiceImpl implements BookItemService {
                 .eq(BookItem::getStatus, BookItemStatus.IN_STOCK.name())
                 .orderByAsc(BookItem::getInboundAt, BookItem::getId));
     }
+
+    @Override
+    public boolean markSold(Long itemId) {
+        return bookItemMapper.update(null, Wrappers.<BookItem>lambdaUpdate()
+                .set(BookItem::getStatus, BookItemStatus.SOLD.name())
+                .set(BookItem::getLocationId, null)
+                .eq(BookItem::getId, itemId)
+                .eq(BookItem::getStatus, BookItemStatus.LOCKED.name())) > 0;
+    }
+
+    @Override
+    public boolean receiveReturn(Long itemId) {
+        return bookItemMapper.update(null, Wrappers.<BookItem>lambdaUpdate()
+                .set(BookItem::getStatus, BookItemStatus.RETURN_CHECK.name())
+                .eq(BookItem::getId, itemId)
+                .eq(BookItem::getStatus, BookItemStatus.SOLD.name())) > 0;
+    }
+
+    @Override
+    public boolean recheckResale(Long itemId, String newConditionGrade) {
+        var update = Wrappers.<BookItem>lambdaUpdate()
+                .set(BookItem::getStatus, BookItemStatus.INBOUND.name())
+                .eq(BookItem::getId, itemId)
+                .eq(BookItem::getStatus, BookItemStatus.RETURN_CHECK.name());
+        if (newConditionGrade != null && !newConditionGrade.isBlank()) {
+            update.set(BookItem::getConditionGrade, newConditionGrade);
+        }
+        return bookItemMapper.update(null, update) > 0;
+    }
+
+    @Override
+    public boolean recheckScrap(Long itemId) {
+        return bookItemMapper.update(null, Wrappers.<BookItem>lambdaUpdate()
+                .set(BookItem::getStatus, BookItemStatus.SCRAP.name())
+                .set(BookItem::getLocationId, null)
+                .eq(BookItem::getId, itemId)
+                .eq(BookItem::getStatus, BookItemStatus.RETURN_CHECK.name())) > 0;
+    }
 }

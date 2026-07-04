@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { pageOrders, pullNow, type OrderVO } from '@/api/order'
+import { pageOrders, pullNow, shipOrder, type OrderVO } from '@/api/order'
 import { CHANNEL, CONDITION_GRADE } from '@/utils/enums'
 
 const ORDER_STATUS: Record<string, { label: string; type?: 'success' | 'warning' | 'danger' | 'info' | 'primary' }> = {
@@ -37,6 +37,35 @@ async function handlePull() {
   const { ingested } = await pullNow()
   ElMessage.success(`本次拉取入库 ${ingested} 单`)
   await load()
+}
+
+// ---- 发货（V1 手录单号+称重）----
+const shipDialog = ref(false)
+const shipping = ref(false)
+const shipTarget = ref<OrderVO | null>(null)
+const shipForm = reactive({ carrier: '中通', trackingNo: '', weight: undefined as number | undefined, shipCost: undefined as number | undefined, packCost: undefined as number | undefined })
+
+function openShip(row: OrderVO) {
+  shipTarget.value = row
+  Object.assign(shipForm, { carrier: '中通', trackingNo: '', weight: undefined, shipCost: undefined, packCost: undefined })
+  shipDialog.value = true
+}
+
+async function doShip() {
+  if (!shipTarget.value) return
+  if (!shipForm.trackingNo) {
+    ElMessage.warning('请录入运单号')
+    return
+  }
+  shipping.value = true
+  try {
+    await shipOrder(shipTarget.value.id, { ...shipForm })
+    ElMessage.success('已发货并回传渠道')
+    shipDialog.value = false
+    await load()
+  } finally {
+    shipping.value = false
+  }
 }
 
 onMounted(load)
@@ -92,7 +121,26 @@ onMounted(load)
       </el-table-column>
       <el-table-column prop="paidAt" label="付款时间" width="170" />
       <el-table-column prop="createdAt" label="入库时间" width="170" />
+      <el-table-column label="操作" width="90">
+        <template #default="{ row }">
+          <el-button v-if="row.status === 'WAIT_SHIP'" link type="primary" @click="openShip(row)">发货</el-button>
+        </template>
+      </el-table-column>
     </el-table>
+
+    <el-dialog v-model="shipDialog" :title="`发货 · ${shipTarget?.channelOrderNo ?? ''}`" width="440px">
+      <el-form label-width="80px">
+        <el-form-item label="快递公司"><el-input v-model="shipForm.carrier" /></el-form-item>
+        <el-form-item label="运单号"><el-input v-model="shipForm.trackingNo" placeholder="扫描/手录" /></el-form-item>
+        <el-form-item label="称重(kg)"><el-input-number v-model="shipForm.weight" :min="0" :precision="3" :step="0.1" /></el-form-item>
+        <el-form-item label="快递费"><el-input-number v-model="shipForm.shipCost" :min="0" :precision="2" /></el-form-item>
+        <el-form-item label="包材费"><el-input-number v-model="shipForm.packCost" :min="0" :precision="2" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="shipDialog = false">取消</el-button>
+        <el-button type="primary" :loading="shipping" @click="doShip">确认发货</el-button>
+      </template>
+    </el-dialog>
 
     <el-pagination
       v-model:current-page="query.current"

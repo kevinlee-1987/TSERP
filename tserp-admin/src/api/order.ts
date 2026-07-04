@@ -34,3 +34,15 @@ export function pageOrders(params: {
 export function pullNow() {
   return request<{ ingested: number }>({ url: '/api/admin/order/pull-now', method: 'post' })
 }
+
+export interface ShipRequest {
+  carrier: string
+  trackingNo: string
+  weight?: number
+  shipCost?: number
+  packCost?: number
+}
+
+export function shipOrder(id: number, req: ShipRequest) {
+  return request<void>({ url: `/api/admin/order/${id}/ship`, method: 'post', data: req })
+}

@@ -32,4 +32,19 @@ public interface BookItemService {
 
     /** 同 ISBN+品相 在库册，按 inbound_at ASC（FIFO 分配依据，03 文档 6.2） */
     java.util.List<BookItem> listInStockFifo(String isbn13, String conditionGrade);
+
+    /** 发货出库：LOCKED → SOLD，清库位（条件更新） */
+    boolean markSold(Long itemId);
+
+    /** 退货收货：SOLD → RETURN_CHECK */
+    boolean receiveReturn(Long itemId);
+
+    /**
+     * 退货质检重上架：RETURN_CHECK → INBOUND（可降档品相），走正常绑位流程回库，
+     * 绑位后自动触发补货/待上架（成本不变，03 文档 6.5）
+     */
+    boolean recheckResale(Long itemId, String newConditionGrade);
+
+    /** 退货质检报废：RETURN_CHECK → SCRAP */
+    boolean recheckScrap(Long itemId);
 }
