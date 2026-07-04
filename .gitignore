@@ -1,0 +1,28 @@
+### Java / Maven ###
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.war
+*.log
+logs/
+
+### IDE ###
+.idea/
+*.iml
+.vscode/
+*.swp
+
+### Node ###
+node_modules/
+dist/
+
+### OS ###
+.DS_Store
+Thumbs.db
+
+### 本地配置（含密钥，禁止提交） ###
+*.local.yml
+*.local.yaml
+.env
+.env.*
