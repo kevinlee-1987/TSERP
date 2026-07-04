@@ -109,3 +109,27 @@ data class StockLogVO(
     val toLocationCode: String?,
     val createdAt: String?,
 )
+
+// ---- 拣货 ----
+
+data class WaveVO(
+    val id: Long,
+    val waveNo: String?,
+    val status: String?,
+    val totalTasks: Long?,
+    val pickedTasks: Long?,
+    val lackTasks: Long?,
+)
+
+data class PickTaskVO(
+    val id: Long,
+    val waveId: Long?,
+    val seq: Int?,
+    val locationCode: String?,
+    val title: String?,
+    val conditionGrade: String?,
+    val itemCode: String?,
+    val itemCodeSuffix: String?,
+    val status: String?,
+    val remaining: Long?,
+)

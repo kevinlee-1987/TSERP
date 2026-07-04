@@ -127,4 +127,12 @@ public class LocationServiceImpl implements LocationService {
         return Optional.ofNullable(locationMapper.selectOne(
                 Wrappers.<Location>lambdaQuery().eq(Location::getCode, code)));
     }
+
+    @Override
+    public Optional<String> codeOf(Long locationId) {
+        if (locationId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(locationMapper.selectById(locationId)).map(Location::getCode);
+    }
 }

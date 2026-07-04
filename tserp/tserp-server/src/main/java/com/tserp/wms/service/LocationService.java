@@ -29,4 +29,7 @@ public interface LocationService {
 
     /** 按库位条码查找（PDA 绑位/移库用） */
     Optional<Location> findByCode(String code);
+
+    /** 库位ID → 编码（展示/拣货路径用） */
+    Optional<String> codeOf(Long locationId);
 }

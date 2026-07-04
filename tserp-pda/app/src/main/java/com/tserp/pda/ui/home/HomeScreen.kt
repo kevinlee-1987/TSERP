@@ -35,7 +35,7 @@ private data class MenuEntry(val title: String, val route: String? = null)
 private val MENUS = listOf(
     MenuEntry("分拣入库", "sorting"),
     MenuEntry("上架绑位", "bind"),
-    MenuEntry("拣货"),
+    MenuEntry("拣货", "pick"),
     MenuEntry("盘点"),
     MenuEntry("移库", "move"),
     MenuEntry("查询", "query"),

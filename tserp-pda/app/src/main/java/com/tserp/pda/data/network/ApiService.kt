@@ -32,4 +32,26 @@ interface ApiService {
 
     @retrofit2.http.GET("/api/pda/item/{itemCode}")
     suspend fun itemDetail(@retrofit2.http.Path("itemCode") itemCode: String): ApiResult<ItemDetailVO>
+
+    @retrofit2.http.GET("/api/pda/pick/waves")
+    suspend fun pickWaves(): ApiResult<List<WaveVO>>
+
+    @POST("/api/pda/pick/claim/{waveId}")
+    suspend fun pickClaim(@retrofit2.http.Path("waveId") waveId: Long): ApiResult<WaveVO>
+
+    @POST("/api/pda/pick/next")
+    suspend fun pickNext(@retrofit2.http.Query("waveId") waveId: Long): ApiResult<PickTaskVO?>
+
+    @POST("/api/pda/pick/confirm")
+    suspend fun pickConfirm(
+        @retrofit2.http.Query("requestId") requestId: String,
+        @retrofit2.http.Query("taskId") taskId: Long,
+        @retrofit2.http.Query("itemCode") itemCode: String,
+    ): ApiResult<PickTaskVO>
+
+    @POST("/api/pda/pick/lack")
+    suspend fun pickLack(
+        @retrofit2.http.Query("requestId") requestId: String,
+        @retrofit2.http.Query("taskId") taskId: Long,
+    ): ApiResult<Unit>
 }
