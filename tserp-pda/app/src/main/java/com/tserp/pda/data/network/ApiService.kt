@@ -14,4 +14,16 @@ interface ApiService {
 
     @POST("/api/pda/auth/logout")
     suspend fun logout(): ApiResult<Unit>
+
+    @POST("/api/pda/scan")
+    suspend fun scan(@Body req: ScanRequest): ApiResult<ScanVO>
+
+    @POST("/api/pda/inbound")
+    suspend fun inbound(@Body req: InboundRequest): ApiResult<InboundVO>
+
+    @POST("/api/pda/bind-location")
+    suspend fun bindLocation(@Body req: BindLocationRequest): ApiResult<Unit>
+
+    @POST("/api/pda/inbound/code-segment")
+    suspend fun codeSegment(@retrofit2.http.Query("count") count: Int = 100): ApiResult<List<String>>
 }

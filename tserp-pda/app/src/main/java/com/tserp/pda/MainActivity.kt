@@ -66,10 +66,17 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate("login") { popUpTo("home") { inclusive = true } }
                                 },
                                 onSettings = { navController.navigate("settings") },
+                                onMenu = { route -> navController.navigate(route) },
                             )
                         }
                         composable("settings") {
                             SettingsScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable("sorting") {
+                            com.tserp.pda.ui.sorting.SortingScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable("bind") {
+                            com.tserp.pda.ui.bind.BindScreen(onBack = { navController.popBackStack() })
                         }
                     }
                 }

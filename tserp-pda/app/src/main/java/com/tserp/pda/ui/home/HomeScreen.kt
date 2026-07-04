@@ -1,5 +1,6 @@
 package com.tserp.pda.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,12 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
-private data class MenuEntry(val title: String, val enabled: Boolean = false)
+private data class MenuEntry(val title: String, val route: String? = null)
 
 /** 工作台大按钮菜单（04 文档 B2），功能页随 T2.x/T4.x 逐个点亮 */
 private val MENUS = listOf(
-    MenuEntry("分拣入库"),
-    MenuEntry("上架绑位"),
+    MenuEntry("分拣入库", "sorting"),
+    MenuEntry("上架绑位", "bind"),
     MenuEntry("拣货"),
     MenuEntry("盘点"),
     MenuEntry("移库"),
@@ -44,11 +45,13 @@ private val MENUS = listOf(
 fun HomeScreen(
     onLogout: () -> Unit,
     onSettings: () -> Unit,
+    onMenu: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val realName by viewModel.realName.collectAsState()
     val lastScan by viewModel.lastScan.collectAsState()
     val pendingCount by viewModel.pendingCount.collectAsState()
+    val syncMessage by viewModel.syncMessage.collectAsState()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(
@@ -57,7 +60,10 @@ fun HomeScreen(
         ) {
             Text("工作台 · $realName", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (pendingCount > 0) {
-                Badge { Text("待同步 $pendingCount") }
+                Badge(modifier = Modifier.clickable { viewModel.syncNow() }) { Text("待同步 $pendingCount") }
+            } else if (syncMessage.isNotEmpty()) {
+                Text(syncMessage, style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.secondary)
             }
             IconButton(onClick = onSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "设置")
@@ -85,8 +91,8 @@ fun HomeScreen(
         ) {
             items(MENUS) { menu ->
                 Button(
-                    onClick = { /* T2.x/T4.x 接入对应功能页 */ },
-                    enabled = menu.enabled,
+                    onClick = { menu.route?.let(onMenu) },
+                    enabled = menu.route != null,
                     modifier = Modifier.fillMaxWidth().height(96.dp),
                 ) {
                     Text(menu.title, style = MaterialTheme.typography.labelLarge)

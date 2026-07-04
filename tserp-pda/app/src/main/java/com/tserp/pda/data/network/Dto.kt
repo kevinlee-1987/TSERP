@@ -21,3 +21,64 @@ data class LoginVO(
     val realName: String?,
     val roles: List<String>,
 )
+
+// ---- 扫码（03 文档 5.1 契约） ----
+
+data class ScanRequest(
+    val code: String,
+    val type: String = "ISBN",
+)
+
+data class CatalogVO(
+    val id: Long?,
+    val isbn13: String?,
+    val title: String?,
+    val author: String?,
+    val publisher: String?,
+    val pubYear: Int?,
+    val origPrice: Double?,
+    val coverUrl: String?,
+    val status: String?,
+)
+
+data class PriceInfoVO(
+    val minPrice: Double?,
+    val medianPrice: Double?,
+    val onSaleCount: Int?,
+    val capturedAt: String?,
+    val stale: Boolean?,
+)
+
+data class ScanVO(
+    val catalog: CatalogVO?,
+    val priceInfo: PriceInfoVO?,
+    val refPrice: Double?,
+    val buyPrice: Double?,
+    val suggestion: String?,
+    val inStockCount: Map<String, Int>?,
+)
+
+// ---- 入库/绑位 ----
+
+data class InboundRequest(
+    val requestId: String,
+    val isbn13: String,
+    val conditionGrade: String,
+    val defectTags: List<String>? = null,
+    val batchId: Long? = null,
+    val decision: String = "IN",
+    val presetItemCode: String? = null,
+)
+
+data class InboundVO(
+    val itemCode: String?,
+    val printPayload: String?,
+    val refPrice: Double?,
+    val buyPrice: Double?,
+)
+
+data class BindLocationRequest(
+    val requestId: String,
+    val itemCode: String,
+    val locationCode: String,
+)
