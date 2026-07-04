@@ -1,0 +1,52 @@
+package com.tserp.channel.adapter;
+
+import cn.hutool.core.util.IdUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import java.math.BigDecimal;
+
+/**
+ * Mock 渠道适配器：全链路打通用，所有动作留痕（05 文档执行提示3：真实 key 前一律 Mock）
+ *
+ * @author tserp
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class MockChannelAdapter implements ChannelAdapter {
+
+    private final String channel;
+    private final MockCallRecorder recorder;
+
+    @Override
+    public String channel() {
+        return channel;
+    }
+
+    @Override
+    public PublishResult publish(PublishCommand command) {
+        String channelItemId = "MOCK-" + channel + "-" + IdUtil.fastSimpleUUID().substring(0, 8);
+        recorder.record(channel, "publish", channelItemId,
+                String.format("%s qty=%d price=%s", command.getIsbn13(), command.getQty(), command.getPrice()));
+        log.info("[Mock:{}] publish {} qty={} → {}", channel, command.getIsbn13(), command.getQty(), channelItemId);
+        return PublishResult.builder().success(true).channelItemId(channelItemId).build();
+    }
+
+    @Override
+    public void updatePrice(String channelItemId, BigDecimal price) {
+        recorder.record(channel, "updatePrice", channelItemId, price.toPlainString());
+        log.info("[Mock:{}] updatePrice {} → {}", channel, channelItemId, price);
+    }
+
+    @Override
+    public void updateStock(String channelItemId, int qty) {
+        recorder.record(channel, "updateStock", channelItemId, String.valueOf(qty));
+        log.info("[Mock:{}] updateStock {} → {}", channel, channelItemId, qty);
+    }
+
+    @Override
+    public void offShelf(String channelItemId) {
+        recorder.record(channel, "offShelf", channelItemId, null);
+        log.info("[Mock:{}] offShelf {}", channel, channelItemId);
+    }
+}

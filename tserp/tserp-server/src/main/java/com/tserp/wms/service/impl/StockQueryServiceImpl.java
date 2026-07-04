@@ -57,6 +57,12 @@ public class StockQueryServiceImpl implements StockQueryService {
     }
 
     @Override
+    public List<BookItem> listInStockItems() {
+        return bookItemMapper.selectList(Wrappers.<BookItem>lambdaQuery()
+                .eq(BookItem::getStatus, BookItemStatus.IN_STOCK.name()));
+    }
+
+    @Override
     public List<Long> listItemIdsByBatch(Long purchaseBatchId) {
         return bookItemMapper.selectObjs(Wrappers.<BookItem>query()
                         .select("id")

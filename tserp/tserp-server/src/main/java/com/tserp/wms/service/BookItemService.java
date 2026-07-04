@@ -15,6 +15,8 @@ public interface BookItemService {
 
     Optional<BookItem> findByCode(String itemCode);
 
+    Optional<BookItem> findById(Long id);
+
     /**
      * 上架绑位：INBOUND → IN_STOCK 并落库位。
      * 此处是聚合链接自动补货(T3.1, 03文档6.7)的触发点。

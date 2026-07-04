@@ -5,9 +5,11 @@ import com.tserp.api.enums.BookItemStatus;
 import com.tserp.common.exception.BizException;
 import com.tserp.common.exception.ErrorCode;
 import com.tserp.wms.entity.BookItem;
+import com.tserp.wms.event.ItemInStockEvent;
 import com.tserp.wms.mapper.BookItemMapper;
 import com.tserp.wms.service.BookItemService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -20,6 +22,7 @@ import java.util.Optional;
 public class BookItemServiceImpl implements BookItemService {
 
     private final BookItemMapper bookItemMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public void create(BookItem item) {
@@ -30,6 +33,11 @@ public class BookItemServiceImpl implements BookItemService {
     public Optional<BookItem> findByCode(String itemCode) {
         return Optional.ofNullable(bookItemMapper.selectOne(
                 Wrappers.<BookItem>lambdaQuery().eq(BookItem::getItemCode, itemCode)));
+    }
+
+    @Override
+    public Optional<BookItem> findById(Long id) {
+        return Optional.ofNullable(bookItemMapper.selectById(id));
     }
 
     @Override
@@ -47,6 +55,7 @@ public class BookItemServiceImpl implements BookItemService {
         update.setLocationId(locationId);
         update.setStatus(BookItemStatus.IN_STOCK.name());
         bookItemMapper.updateById(update);
-        // TODO(T3.1): 此处触发聚合链接自动补货事件（03文档6.7）
+        // 聚合链接自动补货触发点（03 文档 6.7），product 模块监听
+        eventPublisher.publishEvent(new ItemInStockEvent(item.getIsbn13(), item.getConditionGrade()));
     }
 }

@@ -27,4 +27,7 @@ public interface StockQueryService {
 
     /** 批量更新成本分摊（结批用） */
     void updateCostAllocated(java.util.Collection<Long> itemIds, java.math.BigDecimal cost);
+
+    /** 全部在库册（待上架队列聚合用） */
+    List<com.tserp.wms.entity.BookItem> listInStockItems();
 }
