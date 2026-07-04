@@ -1,0 +1,97 @@
+import type { RouteRecordRaw } from 'vue-router'
+
+const Layout = () => import('@/layout/index.vue')
+const Placeholder = () => import('@/views/Placeholder.vue')
+
+/** 无需登录的静态路由 */
+export const constantRoutes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/login/index.vue'),
+    meta: { title: '登录' },
+  },
+]
+
+/**
+ * 动态路由：按 meta.roles 过滤后 addRoute（roles 缺省 = 所有已登录角色可见）。
+ * 菜单结构与 04 文档 A2 views 目录一一对应，页面未开发前统一挂 Placeholder。
+ */
+export const asyncRoutes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    component: Layout,
+    redirect: '/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'Dashboard',
+        component: () => import('@/views/dashboard/index.vue'),
+        meta: { title: '工作台', icon: 'Odometer' },
+      },
+      {
+        path: 'catalog',
+        name: 'Catalog',
+        component: Placeholder,
+        meta: { title: '书目中心', icon: 'Collection' },
+      },
+      {
+        path: 'pricing',
+        name: 'Pricing',
+        component: Placeholder,
+        meta: { title: '定价规则', icon: 'PriceTag' },
+      },
+      {
+        path: 'product',
+        name: 'Product',
+        component: Placeholder,
+        meta: { title: '商品上架', icon: 'Goods' },
+      },
+      {
+        path: 'order',
+        name: 'Order',
+        component: Placeholder,
+        meta: { title: '订单管理', icon: 'List' },
+      },
+      {
+        path: 'stock',
+        name: 'Stock',
+        component: Placeholder,
+        meta: { title: '库存库位', icon: 'Box' },
+      },
+      {
+        path: 'purchase',
+        name: 'Purchase',
+        component: Placeholder,
+        meta: { title: '采购收书', icon: 'ShoppingCart' },
+      },
+      {
+        path: 'report',
+        name: 'Report',
+        component: Placeholder,
+        meta: { title: '报表中心', icon: 'TrendCharts' },
+      },
+      {
+        path: 'system',
+        name: 'System',
+        component: Placeholder,
+        meta: { title: '系统管理', icon: 'Setting', roles: ['ADMIN'] },
+      },
+    ],
+  },
+  { path: '/:pathMatch(.*)*', name: 'NotFound', redirect: '/' },
+]
+
+/** 按角色过滤动态路由（父级保留，子级按 meta.roles 交集过滤） */
+export function filterAsyncRoutes(routes: RouteRecordRaw[], roles: string[]): RouteRecordRaw[] {
+  const hasPermission = (route: RouteRecordRaw) => {
+    const required = route.meta?.roles as string[] | undefined
+    return !required || roles.some((r) => required.includes(r))
+  }
+  return routes
+    .filter(hasPermission)
+    .map((route) => ({
+      ...route,
+      children: route.children ? filterAsyncRoutes(route.children, roles) : undefined,
+    })) as RouteRecordRaw[]
+}
