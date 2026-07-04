@@ -58,4 +58,22 @@ public class BookItemServiceImpl implements BookItemService {
         // 聚合链接自动补货触发点（03 文档 6.7），product 模块监听
         eventPublisher.publishEvent(new ItemInStockEvent(item.getIsbn13(), item.getConditionGrade()));
     }
+
+    @Override
+    public boolean tryLock(Long itemId) {
+        int updated = bookItemMapper.update(null, Wrappers.<BookItem>lambdaUpdate()
+                .set(BookItem::getStatus, BookItemStatus.LOCKED.name())
+                .eq(BookItem::getId, itemId)
+                .eq(BookItem::getStatus, BookItemStatus.IN_STOCK.name()));
+        return updated > 0;
+    }
+
+    @Override
+    public java.util.List<BookItem> listInStockFifo(String isbn13, String conditionGrade) {
+        return bookItemMapper.selectList(Wrappers.<BookItem>lambdaQuery()
+                .eq(BookItem::getIsbn13, isbn13)
+                .eq(BookItem::getConditionGrade, conditionGrade)
+                .eq(BookItem::getStatus, BookItemStatus.IN_STOCK.name())
+                .orderByAsc(BookItem::getInboundAt, BookItem::getId));
+    }
 }

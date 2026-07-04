@@ -23,4 +23,10 @@ public interface ChannelAdapter {
     void updateStock(String channelItemId, int qty);
 
     void offShelf(String channelItemId);
+
+    /** 拉取指定时间后的已付款订单（轮询 Job 调用） */
+    java.util.List<ChannelOrderDTO> pullOrders(java.time.LocalDateTime since);
+
+    /** 发货回传（T4.4 接入） */
+    void pushShipment(String channelOrderNo, String carrier, String trackingNo);
 }

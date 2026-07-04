@@ -29,11 +29,12 @@ public class ChannelGatewayImpl implements ChannelGateway {
     private final ChannelShopMapper shopMapper;
     private final Map<String, ChannelAdapter> adapters;
 
-    public ChannelGatewayImpl(ChannelShopMapper shopMapper, MockCallRecorder recorder) {
+    public ChannelGatewayImpl(ChannelShopMapper shopMapper, MockCallRecorder recorder,
+                              com.tserp.channel.adapter.MockOrderStore orderStore) {
         this.shopMapper = shopMapper;
         this.adapters = Stream.of(Channel.values())
                 .collect(Collectors.toMap(Channel::name,
-                        c -> new MockChannelAdapter(c.name(), recorder)));
+                        c -> new MockChannelAdapter(c.name(), recorder, orderStore)));
     }
 
     @Override

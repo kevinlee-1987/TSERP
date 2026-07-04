@@ -35,6 +35,9 @@ public interface ListingService {
 
     PageVO<ListingVO> page(long current, long size, String channel, String status, String mode);
 
+    /** 按平台商品ID回查（拉单/回调映射订单用） */
+    java.util.Optional<com.tserp.product.entity.Listing> findByChannelItemId(String channelItemId);
+
     /** 待上架队列：在库但无活跃 AGGR 链接的 ISBN+品相 组合 */
     List<PendingListingVO> pending();
 }

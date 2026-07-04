@@ -257,6 +257,13 @@ public class ListingServiceImpl implements ListingService {
     }
 
     @Override
+    public Optional<Listing> findByChannelItemId(String channelItemId) {
+        return Optional.ofNullable(listingMapper.selectOne(Wrappers.<Listing>lambdaQuery()
+                .eq(Listing::getChannelItemId, channelItemId)
+                .last("LIMIT 1")));
+    }
+
+    @Override
     public List<PendingListingVO> pending() {
         List<BookItem> inStock = stockQueryService.listInStockItems();
 

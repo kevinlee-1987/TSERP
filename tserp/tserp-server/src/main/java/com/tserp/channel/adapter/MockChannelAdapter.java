@@ -17,6 +17,7 @@ public class MockChannelAdapter implements ChannelAdapter {
 
     private final String channel;
     private final MockCallRecorder recorder;
+    private final MockOrderStore orderStore;
 
     @Override
     public String channel() {
@@ -48,5 +49,21 @@ public class MockChannelAdapter implements ChannelAdapter {
     public void offShelf(String channelItemId) {
         recorder.record(channel, "offShelf", channelItemId, null);
         log.info("[Mock:{}] offShelf {}", channel, channelItemId);
+    }
+
+    @Override
+    public java.util.List<ChannelOrderDTO> pullOrders(java.time.LocalDateTime since) {
+        java.util.List<ChannelOrderDTO> orders = orderStore.drain(channel);
+        if (!orders.isEmpty()) {
+            recorder.record(channel, "pullOrders", null, orders.size() + "单");
+            log.info("[Mock:{}] pullOrders → {} 单", channel, orders.size());
+        }
+        return orders;
+    }
+
+    @Override
+    public void pushShipment(String channelOrderNo, String carrier, String trackingNo) {
+        recorder.record(channel, "pushShipment", channelOrderNo, carrier + ":" + trackingNo);
+        log.info("[Mock:{}] pushShipment {} {}:{}", channel, channelOrderNo, carrier, trackingNo);
     }
 }
