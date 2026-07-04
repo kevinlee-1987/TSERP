@@ -73,3 +73,12 @@ management:
 # TSERP 业务配置（均可环境变量覆盖）
 tserp:
   item-code-prefix: TS
+  juhe:
+    mock: true                 # 真实聚合数据 key 提供后置 false
+  price-source:
+    third-party:
+      mock: true               # 第三方价格 API 选型后置 false
+    redis-ttl-days: 7          # 价格缓存 TTL
+    stale-days: 30             # 快照超过 N 天标 stale
+    consume-interval-ms: 500   # 抓取队列消费间隔
+    nightly-cron: "0 0 2 * * ?"

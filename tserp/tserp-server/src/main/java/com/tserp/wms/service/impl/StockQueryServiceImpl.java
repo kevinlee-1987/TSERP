@@ -1,0 +1,44 @@
+package com.tserp.wms.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.tserp.api.enums.BookItemStatus;
+import com.tserp.wms.entity.BookItem;
+import com.tserp.wms.mapper.BookItemMapper;
+import com.tserp.wms.service.StockQueryService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @author tserp
+ */
+@Service
+@RequiredArgsConstructor
+public class StockQueryServiceImpl implements StockQueryService {
+
+    private final BookItemMapper bookItemMapper;
+
+    @Override
+    public List<String> listInStockIsbn() {
+        return bookItemMapper.selectObjs(
+                        Wrappers.<BookItem>query()
+                                .select("DISTINCT isbn13")
+                                .eq("status", BookItemStatus.IN_STOCK.name()))
+                .stream().map(Object::toString).toList();
+    }
+
+    @Override
+    public Map<String, Integer> countInStockByGrade(String isbn13) {
+        return bookItemMapper.selectList(
+                        Wrappers.<BookItem>lambdaQuery()
+                                .eq(BookItem::getIsbn13, isbn13)
+                                .eq(BookItem::getStatus, BookItemStatus.IN_STOCK.name()))
+                .stream()
+                .collect(Collectors.groupingBy(
+                        BookItem::getConditionGrade,
+                        Collectors.summingInt(i -> 1)));
+    }
+}

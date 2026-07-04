@@ -7,12 +7,16 @@ import com.tserp.api.enums.ScanSuggestion;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.impl.ScanServiceImpl;
 import com.tserp.common.exception.BizException;
+import com.tserp.pricing.service.PriceService;
+import com.tserp.wms.service.StockQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import java.util.Optional;
 
@@ -29,10 +33,17 @@ import static org.mockito.Mockito.when;
  * @author tserp
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class ScanServiceTest {
 
     @Mock
     private BookCatalogService catalogService;
+
+    @Mock
+    private PriceService priceService;
+
+    @Mock
+    private StockQueryService stockQueryService;
 
     @InjectMocks
     private ScanServiceImpl scanService;

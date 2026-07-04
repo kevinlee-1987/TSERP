@@ -11,10 +11,11 @@ import com.tserp.catalog.service.ScanService;
 import com.tserp.common.exception.BizException;
 import com.tserp.common.exception.ErrorCode;
 import com.tserp.common.util.IsbnUtil;
+import com.tserp.pricing.service.PriceService;
+import com.tserp.wms.service.StockQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -25,6 +26,8 @@ import java.util.Optional;
 public class ScanServiceImpl implements ScanService {
 
     private final BookCatalogService catalogService;
+    private final PriceService priceService;
+    private final StockQueryService stockQueryService;
 
     @Override
     public ScanVO scan(ScanRequest req) {
@@ -36,26 +39,28 @@ public class ScanServiceImpl implements ScanService {
 
         Optional<BookCatalog> catalog = catalogService.matchByIsbn(isbn13);
         if (catalog.isEmpty()) {
-            // 全未命中：已入待建档队列，转人工
+            // 全未命中：已入待建档队列，转人工（价格照常走读路径，便于建档后直接可用）
             return ScanVO.builder()
+                    .priceInfo(priceService.getPriceInfo(isbn13).orElse(null))
                     .suggestion(ScanSuggestion.MANUAL)
-                    .inStockCount(Map.of())
+                    .inStockCount(stockQueryService.countInStockByGrade(isbn13))
                     .build();
         }
 
         BookCatalog c = catalog.get();
         ScanSuggestion suggestion = CatalogStatus.BLACKLIST.getCode().equals(c.getStatus())
                 ? ScanSuggestion.REJECT
-                // 价格快照与定价引擎未接入(T1.2/T1.3)前，命中书目一律转人工判断
+                // 定价引擎未接入(T1.3)前，命中书目一律转人工判断
                 : ScanSuggestion.MANUAL;
 
         return ScanVO.builder()
                 .catalog(toVO(c))
-                .priceInfo(null)   // T1.2 PriceSourceProvider 链接入
+                // 读路径：Redis→快照→异步入队；未命中为 null，PDA 下拉重查
+                .priceInfo(priceService.getPriceInfo(isbn13).orElse(null))
                 .refPrice(null)    // T1.3 PricingEngine 接入
                 .buyPrice(null)
                 .suggestion(suggestion)
-                .inStockCount(Map.of())  // T2.4 库存聚合视图接入
+                .inStockCount(stockQueryService.countInStockByGrade(isbn13))
                 .build();
     }
 
