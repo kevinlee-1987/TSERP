@@ -58,11 +58,14 @@ public class ListingServiceImpl implements ListingService {
 
     private static final String DEFAULT_TITLE_TEMPLATE = "{title} {grade} 二手正版";
 
+    private static final int SYNC_MAX_RETRY = 3;
+
     private final ListingMapper listingMapper;
     private final ChannelGateway channelGateway;
     private final BookCatalogService catalogService;
     private final StockQueryService stockQueryService;
     private final BookItemService bookItemService;
+    private final com.tserp.infra.alert.AlertService alertService;
 
     /** 参考价达到该阈值的组合建议单册单链接 */
     @Value("${tserp.listing.single-price-threshold:50}")
@@ -213,7 +216,7 @@ public class ListingServiceImpl implements ListingService {
     }
 
     @Override
-    public int onItemInStock(String isbn13, String conditionGrade) {
+    public int syncChannels(String isbn13, String conditionGrade, int avail) {
         List<Listing> listings = listingMapper.selectList(Wrappers.<Listing>lambdaQuery()
                 .eq(Listing::getMode, ListingMode.AGGR.name())
                 .eq(Listing::getIsbn13, isbn13)
@@ -223,25 +226,89 @@ public class ListingServiceImpl implements ListingService {
             // 无链接 → 组合自然出现在待上架队列（pending 为派生查询，无需显式入队）
             return 0;
         }
-        int avail = countInStock(isbn13, conditionGrade);
         for (Listing listing : listings) {
-            try {
-                ChannelAdapter adapter = channelGateway.adapter(listing.getChannel());
-                adapter.updateStock(listing.getChannelItemId(), avail);
-                if (ListingStatus.SOLD_OUT.name().equals(listing.getStatus()) && avail > 0) {
+            ChannelAdapter adapter = channelGateway.adapter(listing.getChannel());
+            boolean ok;
+            if (avail > 0) {
+                // 聚合链接只减库存，不下架
+                ok = withRetry(() -> adapter.updateStock(listing.getChannelItemId(), avail),
+                        listing, "updateStock(" + avail + ")");
+                if (ok && ListingStatus.SOLD_OUT.name().equals(listing.getStatus())) {
                     listing.setStatus(ListingStatus.ON_SALE.name());
                     log.info("聚合链接 {} 补货恢复上架, avail={}", listing.getChannelItemId(), avail);
                 }
+            } else {
+                // 售罄才下架
+                ok = withRetry(() -> adapter.offShelf(listing.getChannelItemId()),
+                        listing, "offShelf");
+                if (ok) {
+                    listing.setStatus(ListingStatus.SOLD_OUT.name());
+                }
+            }
+            if (ok) {
                 listing.setQty(avail);
                 listing.setSyncedAt(LocalDateTime.now());
-                listingMapper.updateById(listing);
-            } catch (Exception e) {
-                // 单渠道失败不阻塞其他渠道；重试与告警机制 T4.2 事件化时统一实现
-                log.warn("补货同步失败 channel={} listing={}: {}",
-                        listing.getChannel(), listing.getId(), e.getMessage());
             }
+            listingMapper.updateById(listing);
         }
         return listings.size();
+    }
+
+    @Override
+    public void onSingleSold(Long soldListingId) {
+        Listing sold = listingMapper.selectById(soldListingId);
+        if (sold == null) {
+            log.warn("SINGLE_SOLD 事件的 listing {} 不存在", soldListingId);
+            return;
+        }
+        sold.setStatus(ListingStatus.SOLD_OUT.name());
+        sold.setQty(0);
+        sold.setSyncedAt(LocalDateTime.now());
+        listingMapper.updateById(sold);
+
+        // 其余渠道同册链接下架
+        List<Listing> others = listingMapper.selectList(Wrappers.<Listing>lambdaQuery()
+                .eq(Listing::getBookItemId, sold.getBookItemId())
+                .ne(Listing::getId, sold.getId())
+                .in(Listing::getStatus, ACTIVE_STATUSES));
+        for (Listing other : others) {
+            ChannelAdapter adapter = channelGateway.adapter(other.getChannel());
+            boolean ok = withRetry(() -> adapter.offShelf(other.getChannelItemId()), other, "offShelf");
+            if (ok) {
+                other.setStatus(ListingStatus.OFF_SHELF.name());
+                other.setQty(0);
+                other.setSyncedAt(LocalDateTime.now());
+            }
+            listingMapper.updateById(other);
+        }
+    }
+
+    /**
+     * 每渠道独立重试3次（指数退避 200/400/800ms）；终态失败置 FAILED + 告警（6.2 步骤4）
+     */
+    private boolean withRetry(Runnable action, Listing listing, String actionName) {
+        for (int attempt = 1; attempt <= SYNC_MAX_RETRY; attempt++) {
+            try {
+                action.run();
+                return true;
+            } catch (Exception e) {
+                log.warn("渠道同步失败 {}/{} listing={} 第{}次: {}",
+                        listing.getChannel(), actionName, listing.getId(), attempt, e.getMessage());
+                if (attempt < SYNC_MAX_RETRY) {
+                    try {
+                        Thread.sleep(200L << (attempt - 1));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+        listing.setStatus(ListingStatus.FAILED.name());
+        listing.setFailReason("同步失败: " + actionName);
+        alertService.alert("渠道库存同步终态失败",
+                String.format("channel=%s listing=%d action=%s", listing.getChannel(), listing.getId(), actionName));
+        return false;
     }
 
     @Override

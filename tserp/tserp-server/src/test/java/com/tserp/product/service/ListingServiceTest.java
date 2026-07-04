@@ -68,6 +68,9 @@ class ListingServiceTest {
     private BookItemService bookItemService;
 
     @Mock
+    private com.tserp.infra.alert.AlertService alertService;
+
+    @Mock
     private ChannelAdapter kongfzAdapter;
 
     @Mock
@@ -147,28 +150,27 @@ class ListingServiceTest {
         verify(listingMapper, never()).insert(any(Listing.class));
     }
 
-    @Test
-    @DisplayName("AC3: 入库自动补货 → 各渠道收到 updateStock(新在库数), SOLD_OUT 恢复 ON_SALE")
-    void replenishUpdatesAllChannels() {
-        Listing onSale = new Listing();
-        onSale.setId(1L);
-        onSale.setChannel("KONGFZ");
-        onSale.setChannelItemId("K-1");
-        onSale.setStatus(ListingStatus.ON_SALE.name());
-        Listing soldOut = new Listing();
-        soldOut.setId(2L);
-        soldOut.setChannel("PDD");
-        soldOut.setChannelItemId("P-1");
-        soldOut.setStatus(ListingStatus.SOLD_OUT.name());
-        when(listingMapper.selectList(any())).thenReturn(List.of(onSale, soldOut));
-        when(stockQueryService.countInStockByGrade(ISBN)).thenReturn(Map.of("P9", 4));
+    private Listing syncListing(long id, String channel, String channelItemId, ListingStatus status) {
+        Listing listing = new Listing();
+        listing.setId(id);
+        listing.setChannel(channel);
+        listing.setChannelItemId(channelItemId);
+        listing.setStatus(status.name());
+        return listing;
+    }
 
-        int touched = listingService.onItemInStock(ISBN, "P9");
+    @Test
+    @DisplayName("AC3: 补货同步 avail>0 → 各渠道 updateStock, SOLD_OUT 恢复 ON_SALE")
+    void syncChannelsReplenish() {
+        when(listingMapper.selectList(any())).thenReturn(List.of(
+                syncListing(1L, "KONGFZ", "K-1", ListingStatus.ON_SALE),
+                syncListing(2L, "PDD", "P-1", ListingStatus.SOLD_OUT)));
+
+        int touched = listingService.syncChannels(ISBN, "P9", 4);
 
         assertEquals(2, touched);
         verify(kongfzAdapter).updateStock("K-1", 4);
         verify(pddAdapter).updateStock("P-1", 4);
-        // SOLD_OUT 自动恢复上架
         ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
         verify(listingMapper, org.mockito.Mockito.times(2)).updateById(captor.capture());
         Listing updatedPdd = captor.getAllValues().stream()
@@ -178,11 +180,84 @@ class ListingServiceTest {
     }
 
     @Test
-    @DisplayName("无链接的组合: 补货不动作(留在待上架队列)")
-    void replenishNoListingNoop() {
+    @DisplayName("T4.2: 售罄 avail=0 → 各渠道 offShelf 且置 SOLD_OUT（售罄才下架）")
+    void syncChannelsSoldOut() {
+        when(listingMapper.selectList(any())).thenReturn(List.of(
+                syncListing(1L, "KONGFZ", "K-1", ListingStatus.ON_SALE),
+                syncListing(2L, "PDD", "P-1", ListingStatus.ON_SALE)));
+
+        listingService.syncChannels(ISBN, "P9", 0);
+
+        verify(kongfzAdapter).offShelf("K-1");
+        verify(pddAdapter).offShelf("P-1");
+        verify(kongfzAdapter, never()).updateStock(anyString(), org.mockito.ArgumentMatchers.anyInt());
+        ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
+        verify(listingMapper, org.mockito.Mockito.times(2)).updateById(captor.capture());
+        captor.getAllValues().forEach(l ->
+                assertEquals(ListingStatus.SOLD_OUT.name(), l.getStatus()));
+    }
+
+    @Test
+    @DisplayName("T4.2: 渠道重试3次(指数退避), 前2次失败第3次成功 → 状态正常")
+    void syncRetrySucceedsOnThirdAttempt() {
+        when(listingMapper.selectList(any())).thenReturn(List.of(
+                syncListing(1L, "KONGFZ", "K-1", ListingStatus.ON_SALE)));
+        org.mockito.Mockito.doThrow(new RuntimeException("timeout"))
+                .doThrow(new RuntimeException("timeout"))
+                .doNothing()
+                .when(kongfzAdapter).updateStock("K-1", 2);
+
+        listingService.syncChannels(ISBN, "P9", 2);
+
+        verify(kongfzAdapter, org.mockito.Mockito.times(3)).updateStock("K-1", 2);
+        ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
+        verify(listingMapper).updateById(captor.capture());
+        assertEquals(ListingStatus.ON_SALE.name(), captor.getValue().getStatus());
+        verify(alertService, never()).alert(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("AC: 重试3次全失败 → listing=FAILED + 告警")
+    void syncTerminalFailureAlerts() {
+        when(listingMapper.selectList(any())).thenReturn(List.of(
+                syncListing(1L, "KONGFZ", "K-1", ListingStatus.ON_SALE)));
+        org.mockito.Mockito.doThrow(new RuntimeException("channel down"))
+                .when(kongfzAdapter).updateStock("K-1", 2);
+
+        listingService.syncChannels(ISBN, "P9", 2);
+
+        verify(kongfzAdapter, org.mockito.Mockito.times(3)).updateStock("K-1", 2);
+        ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
+        verify(listingMapper).updateById(captor.capture());
+        assertEquals(ListingStatus.FAILED.name(), captor.getValue().getStatus());
+        verify(alertService).alert(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("T4.2: SINGLE 售出 → 售出渠道 SOLD_OUT, 其余渠道同册链接 offShelf")
+    void singleSoldOffShelvesOthers() {
+        Listing sold = syncListing(1L, "KONGFZ", "K-1", ListingStatus.ON_SALE);
+        sold.setBookItemId(7L);
+        Listing other = syncListing(2L, "PDD", "P-1", ListingStatus.ON_SALE);
+        other.setBookItemId(7L);
+        when(listingMapper.selectById(1L)).thenReturn(sold);
+        when(listingMapper.selectList(any())).thenReturn(List.of(other));
+
+        listingService.onSingleSold(1L);
+
+        verify(pddAdapter).offShelf("P-1");
+        ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
+        verify(listingMapper, org.mockito.Mockito.times(2)).updateById(captor.capture());
+        assertEquals(ListingStatus.SOLD_OUT.name(), captor.getAllValues().get(0).getStatus());
+        assertEquals(ListingStatus.OFF_SHELF.name(), captor.getAllValues().get(1).getStatus());
+    }
+
+    @Test
+    @DisplayName("无链接的组合: 同步不动作(留在待上架队列)")
+    void syncNoListingNoop() {
         when(listingMapper.selectList(any())).thenReturn(List.of());
 
-        assertEquals(0, listingService.onItemInStock(ISBN, "P9"));
+        assertEquals(0, listingService.syncChannels(ISBN, "P9", 4));
         verify(kongfzAdapter, never()).updateStock(anyString(), org.mockito.ArgumentMatchers.anyInt());
     }
 

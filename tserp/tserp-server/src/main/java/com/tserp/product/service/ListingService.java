@@ -25,13 +25,18 @@ public interface ListingService {
     void offShelf(Long listingId);
 
     /**
-     * 自动补货（6.7）：入库/退货重上架后，对同 ISBN+品相 的活跃 AGGR 链接
-     * 同步最新可售数；SOLD_OUT 自动恢复 ON_SALE。
-     * 注：当前同步直调各渠道适配器，T4.2 迁移到 Redis Stream 事件+重试。
+     * 跨渠道可售数同步（03 文档 6.2 步骤4，STOCK_SYNC_EVENT 消费端逻辑）：
+     * 对同 ISBN+品相 全部活跃 AGGR 链接：
+     *   avail>0 → updateStock（聚合只减库存不下架），SOLD_OUT 自动恢复 ON_SALE（补货）；
+     *   avail=0 → offShelf 且置 SOLD_OUT（售罄才下架）。
+     * 每渠道独立重试3次（指数退避），终态失败 → FAILED + 告警。
      *
      * @return 触达的渠道链接数
      */
-    int onItemInStock(String isbn13, String conditionGrade);
+    int syncChannels(String isbn13, String conditionGrade, int avail);
+
+    /** 单册链接售出：售出渠道置 SOLD_OUT，其余渠道同册链接下架（6.2） */
+    void onSingleSold(Long soldListingId);
 
     PageVO<ListingVO> page(long current, long size, String channel, String status, String mode);
 

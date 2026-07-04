@@ -69,6 +69,15 @@ class OrderServiceTest {
     @Mock
     private BookCatalogService catalogService;
 
+    @Mock
+    private org.redisson.api.RedissonClient redissonClient;
+
+    @Mock
+    private org.redisson.api.RLock rLock;
+
+    @Mock
+    private com.tserp.product.sync.StockSyncPublisher stockSyncPublisher;
+
     @InjectMocks
     private OrderServiceImpl orderService;
 
@@ -102,6 +111,7 @@ class OrderServiceTest {
     void setUp() {
         when(orderMapper.selectCount(any())).thenReturn(0L);
         when(listingService.findByChannelItemId("K-1")).thenReturn(Optional.of(aggrListing()));
+        when(redissonClient.getLock(org.mockito.ArgumentMatchers.anyString())).thenReturn(rLock);
     }
 
     @Test
@@ -122,6 +132,10 @@ class OrderServiceTest {
         verify(orderItemMapper).insert(itemCaptor.capture());
         assertEquals(1L, itemCaptor.getValue().getBookItemId());
         verify(stockLogService).record(eq("TS-A"), eq(StockAction.LOCK), any(), any(), any(), eq("ORDER:MO123"));
+        // Redisson 分配锁包裹 FIFO + 出单后发跨渠道同步事件（avail 由消费端重算）
+        verify(rLock).lock(eq(10L), eq(java.util.concurrent.TimeUnit.SECONDS));
+        verify(rLock).unlock();
+        verify(stockSyncPublisher).publishAggrSync(eq("9787020002207"), eq("P9"));
     }
 
     @Test
@@ -151,6 +165,8 @@ class OrderServiceTest {
 
         verify(bookItemService).tryLock(7L);
         verify(stockLogService).record(eq("TS-S"), eq(StockAction.LOCK), any(), any(), any(), any());
+        // SINGLE 售出 → 发 SINGLE_SOLD 事件（他渠道下架由消费端处理）
+        verify(stockSyncPublisher).publishSingleSold(10L);
     }
 
     @Test
@@ -164,7 +180,7 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("无可锁库存(超卖) → 订单落库 REFUNDING, 无明细")
+    @DisplayName("AC: 无可锁库存(超卖) → 订单 REFUNDING 进异常队列, 且发同步事件强制校准全渠道")
     void oversoldMarksRefunding() {
         when(bookItemService.listInStockFifo(any(), any())).thenReturn(List.of());
 
@@ -174,6 +190,7 @@ class OrderServiceTest {
         verify(orderMapper).insert(captor.capture());
         assertEquals(OrderStatus.REFUNDING.name(), captor.getValue().getStatus());
         verify(orderItemMapper, never()).insert(any(OrderItem.class));
+        verify(stockSyncPublisher).publishAggrSync(any(), any());
     }
 
     @Test

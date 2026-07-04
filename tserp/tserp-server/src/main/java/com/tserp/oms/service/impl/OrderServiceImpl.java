@@ -19,13 +19,18 @@ import com.tserp.oms.mapper.OrderMapper;
 import com.tserp.oms.service.OrderService;
 import com.tserp.product.entity.Listing;
 import com.tserp.product.service.ListingService;
+import com.tserp.product.sync.StockSyncPublisher;
 import com.tserp.wms.entity.BookItem;
 import com.tserp.wms.service.BookItemService;
 import com.tserp.wms.service.StockLogService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.concurrent.TimeUnit;
 
 import java.util.List;
 import java.util.Map;
@@ -46,6 +51,8 @@ public class OrderServiceImpl implements OrderService {
     private final BookItemService bookItemService;
     private final StockLogService stockLogService;
     private final BookCatalogService catalogService;
+    private final RedissonClient redissonClient;
+    private final StockSyncPublisher stockSyncPublisher;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -88,26 +95,50 @@ public class OrderServiceImpl implements OrderService {
                     null, null, "ORDER:" + dto.getChannelOrderNo());
             log.info("订单 {} 锁定 {} ({}模式)", dto.getChannelOrderNo(), locked.getItemCode(), listing.getMode());
         } else {
-            log.error("超卖异常单: {}/{} 无可锁定库存, 已标记 REFUNDING 待人工",
+            log.error("超卖异常单: {}/{} 无可锁定库存, 已标记 REFUNDING 进人工处理队列",
                     channel, dto.getChannelOrderNo());
+        }
+
+        // 防超卖联动（6.2 步骤2-3）：发 STOCK_SYNC_EVENT（事务提交后投递），
+        // 可售数由消费端处理时重算，避免并发事务下发布快照失真
+        if (ListingMode.SINGLE.name().equals(listing.getMode())) {
+            if (locked != null) {
+                stockSyncPublisher.publishSingleSold(listing.getId());
+            }
+        } else {
+            stockSyncPublisher.publishAggrSync(listing.getIsbn13(), listing.getConditionGrade());
         }
         return order.getId();
     }
 
-    /** SINGLE 锁指定册；AGGR FIFO 依次条件锁定；返回 null=无可用库存(超卖) */
+    /**
+     * SINGLE 锁指定册；AGGR 在 Redisson 锁内按 FIFO 条件锁定（6.2 步骤1，
+     * 双保险：分布式锁串行化同组合分配 + 条件更新兜底）；返回 null=无可用库存(超卖)
+     */
     private BookItem allocate(Listing listing) {
         if (ListingMode.SINGLE.name().equals(listing.getMode())) {
             return bookItemService.findById(listing.getBookItemId())
                     .filter(item -> bookItemService.tryLock(item.getId()))
                     .orElse(null);
         }
-        for (BookItem candidate : bookItemService.listInStockFifo(
-                listing.getIsbn13(), listing.getConditionGrade())) {
-            if (bookItemService.tryLock(candidate.getId())) {
-                return candidate;
+        RLock lock = redissonClient.getLock(
+                "tserp:alloc:" + listing.getIsbn13() + ":" + listing.getConditionGrade());
+        lock.lock(10, TimeUnit.SECONDS);
+        try {
+            for (BookItem candidate : bookItemService.listInStockFifo(
+                    listing.getIsbn13(), listing.getConditionGrade())) {
+                if (bookItemService.tryLock(candidate.getId())) {
+                    return candidate;
+                }
+            }
+            return null;
+        } finally {
+            try {
+                lock.unlock();
+            } catch (IllegalMonitorStateException e) {
+                // 租约到期自动释放
             }
         }
-        return null;
     }
 
     @Override
