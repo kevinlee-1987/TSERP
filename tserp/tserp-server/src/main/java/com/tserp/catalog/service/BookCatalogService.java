@@ -21,6 +21,9 @@ public interface BookCatalogService {
      */
     Optional<BookCatalog> matchByIsbn(String isbn13);
 
+    /** 只查本地书名（库存视图等展示用），不触发第三方补全与待建档 */
+    Optional<String> matchTitleOnly(String isbn13);
+
     /** 分页查询（可按 ISBN/书名模糊、状态过滤） */
     PageVO<CatalogVO> page(long current, long size, String keyword, String status);
 

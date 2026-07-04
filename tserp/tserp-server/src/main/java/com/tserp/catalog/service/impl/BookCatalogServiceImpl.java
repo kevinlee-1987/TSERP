@@ -80,6 +80,15 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     }
 
     @Override
+    public Optional<String> matchTitleOnly(String isbn13) {
+        return Optional.ofNullable(catalogMapper.selectOne(
+                        Wrappers.<BookCatalog>lambdaQuery()
+                                .select(BookCatalog::getTitle)
+                                .eq(BookCatalog::getIsbn13, isbn13)))
+                .map(BookCatalog::getTitle);
+    }
+
+    @Override
     public PageVO<CatalogVO> page(long current, long size, String keyword, String status) {
         LambdaQueryWrapper<BookCatalog> wrapper = Wrappers.<BookCatalog>lambdaQuery()
                 .eq(CharSequenceUtil.isNotBlank(status), BookCatalog::getStatus, status)

@@ -78,4 +78,20 @@ class InboundRepository @Inject constructor(
             false
         }
     }
+
+    /** @return true 在线成功, false 已入离线队列 */
+    suspend fun move(itemCode: String, toLocationCode: String): Boolean {
+        val requestId = UUID.randomUUID().toString()
+        val req = com.tserp.pda.data.network.MoveRequest(requestId, itemCode, toLocationCode)
+        return try {
+            api.move(req).unwrap()
+            true
+        } catch (e: IOException) {
+            offlineQueue.enqueue("/api/pda/move", gson.toJson(req), requestId)
+            false
+        }
+    }
+
+    /** 单册查询（不入队） */
+    suspend fun itemDetail(itemCode: String) = api.itemDetail(itemCode).unwrap()
 }

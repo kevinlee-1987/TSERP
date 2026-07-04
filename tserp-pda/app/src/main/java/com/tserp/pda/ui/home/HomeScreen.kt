@@ -37,8 +37,8 @@ private val MENUS = listOf(
     MenuEntry("上架绑位", "bind"),
     MenuEntry("拣货"),
     MenuEntry("盘点"),
-    MenuEntry("移库"),
-    MenuEntry("查询"),
+    MenuEntry("移库", "move"),
+    MenuEntry("查询", "query"),
 )
 
 @Composable

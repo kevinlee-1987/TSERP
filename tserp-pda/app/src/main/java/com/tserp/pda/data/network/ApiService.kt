@@ -26,4 +26,10 @@ interface ApiService {
 
     @POST("/api/pda/inbound/code-segment")
     suspend fun codeSegment(@retrofit2.http.Query("count") count: Int = 100): ApiResult<List<String>>
+
+    @POST("/api/pda/move")
+    suspend fun move(@Body req: MoveRequest): ApiResult<Unit>
+
+    @retrofit2.http.GET("/api/pda/item/{itemCode}")
+    suspend fun itemDetail(@retrofit2.http.Path("itemCode") itemCode: String): ApiResult<ItemDetailVO>
 }

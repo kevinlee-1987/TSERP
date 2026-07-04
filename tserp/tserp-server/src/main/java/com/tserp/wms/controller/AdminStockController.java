@@ -1,10 +1,13 @@
 package com.tserp.wms.controller;
 
 import com.tserp.api.dto.PageVO;
+import com.tserp.api.dto.wms.ItemDetailVO;
 import com.tserp.api.dto.wms.LocationDTO;
+import com.tserp.api.dto.wms.StockAggVO;
 import com.tserp.api.dto.wms.StorageAreaDTO;
 import com.tserp.common.result.Result;
 import com.tserp.wms.service.LocationService;
+import com.tserp.wms.service.StockViewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,6 +35,28 @@ import java.util.List;
 public class AdminStockController {
 
     private final LocationService locationService;
+    private final StockViewService stockViewService;
+
+    @Operation(summary = "库存聚合视图", description = "ISBN+品相 维度：在库/锁定数+库位分布（04 文档 A3）")
+    @GetMapping("/page")
+    public Result<PageVO<StockAggVO>> stockPage(
+            @RequestParam(defaultValue = "1") long current,
+            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(required = false) String keyword) {
+        return Result.ok(stockViewService.aggregatePage(current, size, keyword));
+    }
+
+    @Operation(summary = "聚合行展开单册列表")
+    @GetMapping("/items")
+    public Result<List<ItemDetailVO>> items(@RequestParam String isbn13, @RequestParam String grade) {
+        return Result.ok(stockViewService.listItems(isbn13, grade));
+    }
+
+    @Operation(summary = "单册详情含流水时间线")
+    @GetMapping("/item/{itemCode}")
+    public Result<ItemDetailVO> itemDetail(@PathVariable String itemCode) {
+        return Result.ok(stockViewService.itemDetail(itemCode));
+    }
 
     @Operation(summary = "库区列表")
     @GetMapping("/area/list")

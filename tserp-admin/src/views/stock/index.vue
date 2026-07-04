@@ -4,13 +4,19 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   deleteArea,
   deleteLocation,
+  getItemDetail,
   listAreas,
+  listStockItems,
   pageLocations,
+  pageStockAgg,
   saveArea,
   saveLocation,
+  type ItemDetail,
+  type StockAgg,
   type StockLocation,
   type StorageArea,
 } from '@/api/stock'
+import { BOOK_ITEM_STATUS, CONDITION_GRADE } from '@/utils/enums'
 
 const AREA_TYPES: Record<string, string> = {
   SHELF: '上架区',
@@ -19,7 +25,36 @@ const AREA_TYPES: Record<string, string> = {
   SCRAP: '报废区',
 }
 
-const activeTab = ref('location')
+const activeTab = ref('query')
+
+// ---- 库存查询（聚合视图） ----
+const aggRows = ref<StockAgg[]>([])
+const aggTotal = ref(0)
+const aggQuery = reactive({ current: 1, size: 20, keyword: '' })
+const expandedItems = reactive<Record<string, ItemDetail[]>>({})
+const detailDrawer = ref(false)
+const detail = ref<ItemDetail | null>(null)
+
+function aggKey(row: StockAgg) {
+  return `${row.isbn13}-${row.conditionGrade}`
+}
+
+async function loadAgg() {
+  const page = await pageStockAgg({ ...aggQuery, keyword: aggQuery.keyword || undefined })
+  aggRows.value = page.records
+  aggTotal.value = page.total
+}
+
+async function onExpand(row: StockAgg, expandedRows: StockAgg[]) {
+  if (expandedRows.includes(row) && !expandedItems[aggKey(row)]) {
+    expandedItems[aggKey(row)] = await listStockItems(row.isbn13, row.conditionGrade)
+  }
+}
+
+async function openDetail(itemCode: string) {
+  detail.value = await getItemDetail(itemCode)
+  detailDrawer.value = true
+}
 const areas = ref<StorageArea[]>([])
 const locations = ref<StockLocation[]>([])
 const total = ref(0)
@@ -99,7 +134,7 @@ function areaName(id: number) {
 
 onMounted(async () => {
   await loadAreas()
-  await loadLocations()
+  await Promise.all([loadLocations(), loadAgg()])
 })
 </script>
 
@@ -158,9 +193,89 @@ onMounted(async () => {
     </el-tab-pane>
 
     <el-tab-pane label="库存查询" name="query">
-      <el-empty description="库存查询（聚合视图+单册时间线）随 T2.4 交付" />
+      <div class="toolbar">
+        <el-input v-model="aggQuery.keyword" placeholder="ISBN 精确查询" clearable style="width: 220px" @keyup.enter="loadAgg" />
+        <el-button @click="loadAgg">查询</el-button>
+      </div>
+      <el-table :data="aggRows" border :row-key="aggKey" @expand-change="onExpand">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <el-table :data="expandedItems[aggKey(row)] ?? []" size="small" class="inner-table">
+              <el-table-column prop="itemCode" label="图书码" width="170">
+                <template #default="{ row: item }">
+                  <el-link type="primary" @click="openDetail(item.itemCode)">{{ item.itemCode }}</el-link>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="90">
+                <template #default="{ row: item }">
+                  <el-tag :type="BOOK_ITEM_STATUS[item.status]?.type" size="small">
+                    {{ BOOK_ITEM_STATUS[item.status]?.label ?? item.status }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="locationCode" label="库位" width="120" />
+              <el-table-column prop="refPrice" label="参考价" width="90" />
+              <el-table-column label="缺陷">
+                <template #default="{ row: item }">{{ item.defectTags?.join(' / ') || '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="inboundAt" label="入库时间" width="170" />
+            </el-table>
+          </template>
+        </el-table-column>
+        <el-table-column prop="isbn13" label="ISBN" width="140" />
+        <el-table-column prop="title" label="书名" />
+        <el-table-column label="品相" width="100">
+          <template #default="{ row }">
+            <el-tag :type="CONDITION_GRADE[row.conditionGrade]?.type" size="small">
+              {{ CONDITION_GRADE[row.conditionGrade]?.label ?? row.conditionGrade }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="inStockCount" label="在库" width="70" />
+        <el-table-column prop="lockedCount" label="锁定" width="70" />
+        <el-table-column label="库位分布">
+          <template #default="{ row }">
+            <el-tag v-for="d in row.locationDist" :key="d.locationCode" effect="plain" class="grade-tag">
+              {{ d.locationCode }} ×{{ d.count }}
+            </el-tag>
+            <span v-if="!row.locationDist?.length" class="muted">未绑库位</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="aggQuery.current"
+        :page-size="aggQuery.size"
+        :total="aggTotal"
+        layout="total, prev, pager, next"
+        class="pager"
+        @current-change="loadAgg"
+      />
     </el-tab-pane>
   </el-tabs>
+
+  <el-drawer v-model="detailDrawer" :title="detail?.itemCode" size="420px">
+    <template v-if="detail">
+      <p class="detail-title">{{ detail.title ?? detail.isbn13 }}</p>
+      <p class="muted">
+        {{ CONDITION_GRADE[detail.conditionGrade]?.label }} ·
+        {{ BOOK_ITEM_STATUS[detail.status]?.label }} · 库位 {{ detail.locationCode ?? '未绑' }}
+      </p>
+      <p class="muted">参考价 ¥{{ detail.refPrice ?? '-' }} · 分摊成本 ¥{{ detail.costAllocated ?? '未结批' }}</p>
+      <el-divider>库存流水</el-divider>
+      <el-timeline>
+        <el-timeline-item
+          v-for="(log, i) in detail.logs"
+          :key="i"
+          :timestamp="log.createdAt"
+          placement="top"
+        >
+          {{ log.action }}
+          <span v-if="log.toLocationCode"> → {{ log.toLocationCode }}</span>
+          <span v-if="log.refNo" class="muted"> ({{ log.refNo }})</span>
+        </el-timeline-item>
+      </el-timeline>
+    </template>
+  </el-drawer>
 
   <el-dialog v-model="areaDialog" :title="areaForm.id ? '编辑库区' : '新增库区'" width="420px">
     <el-form label-width="80px">
@@ -204,5 +319,21 @@ onMounted(async () => {
 .pager {
   margin-top: 12px;
   justify-content: flex-end;
+}
+.grade-tag {
+  margin-right: 6px;
+}
+.muted {
+  color: #909399;
+  font-size: 13px;
+}
+.inner-table {
+  margin: 8px 24px;
+  width: auto;
+}
+.detail-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
 </style>

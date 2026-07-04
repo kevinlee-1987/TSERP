@@ -78,6 +78,12 @@ class MainActivity : ComponentActivity() {
                         composable("bind") {
                             com.tserp.pda.ui.bind.BindScreen(onBack = { navController.popBackStack() })
                         }
+                        composable("move") {
+                            com.tserp.pda.ui.wms.MoveScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable("query") {
+                            com.tserp.pda.ui.wms.QueryScreen(onBack = { navController.popBackStack() })
+                        }
                     }
                 }
             }

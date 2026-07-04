@@ -82,3 +82,30 @@ data class BindLocationRequest(
     val itemCode: String,
     val locationCode: String,
 )
+
+data class MoveRequest(
+    val requestId: String,
+    val itemCode: String,
+    val toLocationCode: String,
+)
+
+data class ItemDetailVO(
+    val itemCode: String?,
+    val isbn13: String?,
+    val title: String?,
+    val conditionGrade: String?,
+    val defectTags: List<String>?,
+    val status: String?,
+    val locationCode: String?,
+    val refPrice: Double?,
+    val listPrice: Double?,
+    val inboundAt: String?,
+    val logs: List<StockLogVO>?,
+)
+
+data class StockLogVO(
+    val action: String?,
+    val fromLocationCode: String?,
+    val toLocationCode: String?,
+    val createdAt: String?,
+)
