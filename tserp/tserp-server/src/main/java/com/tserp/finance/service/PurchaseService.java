@@ -33,4 +33,7 @@ public interface PurchaseService {
      * @return 分摊册数
      */
     int batchClose(Long batchId);
+
+    /** 入库成功后批次实收册数 +1（仅 receiving 状态可加） */
+    void increaseActualQty(Long batchId);
 }

@@ -137,6 +137,22 @@ public class PurchaseServiceImpl implements PurchaseService {
         return qty;
     }
 
+    @Override
+    public void increaseActualQty(Long batchId) {
+        PurchaseBatch batch = batchMapper.selectById(batchId);
+        if (batch == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "收书批次不存在: " + batchId);
+        }
+        if (!"receiving".equals(batch.getStatus())) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "批次已结批，不能继续入库");
+        }
+        // 条件更新避免并发丢加
+        batchMapper.update(null, Wrappers.<PurchaseBatch>lambdaUpdate()
+                .setSql("actual_qty = actual_qty + 1")
+                .eq(PurchaseBatch::getId, batchId)
+                .eq(PurchaseBatch::getStatus, "receiving"));
+    }
+
     /** PB + yyyyMMdd + 3位流水（Redis INCR 日键，48h 过期） */
     private String nextBatchNo() {
         String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
