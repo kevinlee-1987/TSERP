@@ -18,6 +18,9 @@ import java.util.List;
 @Schema(description = "图书实例详情")
 public class ItemDetailVO {
 
+    @Schema(description = "book_item 主键（SINGLE 发布用）")
+    private Long id;
+
     private String itemCode;
     private String isbn13;
     private String title;

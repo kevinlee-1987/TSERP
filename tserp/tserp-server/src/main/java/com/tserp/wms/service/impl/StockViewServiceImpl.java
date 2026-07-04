@@ -160,6 +160,7 @@ public class StockViewServiceImpl implements StockViewService {
                 : null;
 
         return ItemDetailVO.builder()
+                .id(item.getId())
                 .itemCode(item.getItemCode())
                 .isbn13(item.getIsbn13())
                 .title(catalogService.matchTitleOnly(item.getIsbn13()).orElse(null))

@@ -65,6 +65,7 @@ export interface StockLogVO {
 }
 
 export interface ItemDetail {
+  id: number
   itemCode: string
   isbn13: string
   title?: string
