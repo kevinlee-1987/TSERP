@@ -89,6 +89,14 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     }
 
     @Override
+    public java.util.List<String> listAllIsbn() {
+        return catalogMapper.selectList(Wrappers.<BookCatalog>lambdaQuery()
+                        .select(BookCatalog::getIsbn13)
+                        .ne(BookCatalog::getStatus, com.tserp.api.enums.CatalogStatus.BLACKLIST.getCode()))
+                .stream().map(BookCatalog::getIsbn13).toList();
+    }
+
+    @Override
     public PageVO<CatalogVO> page(long current, long size, String keyword, String status) {
         LambdaQueryWrapper<BookCatalog> wrapper = Wrappers.<BookCatalog>lambdaQuery()
                 .eq(CharSequenceUtil.isNotBlank(status), BookCatalog::getStatus, status)

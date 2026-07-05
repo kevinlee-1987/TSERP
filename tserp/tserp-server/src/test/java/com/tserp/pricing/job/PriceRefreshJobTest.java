@@ -1,5 +1,7 @@
 package com.tserp.pricing.job;
 
+import com.tserp.catalog.service.BookCatalogService;
+import com.tserp.pricing.mapper.PriceSnapshotMapper;
 import com.tserp.pricing.provider.PriceInfo;
 import com.tserp.pricing.queue.PriceFetchQueue;
 import com.tserp.pricing.service.PriceService;
@@ -36,6 +38,12 @@ class PriceRefreshJobTest {
     @Mock
     private StockQueryService stockQueryService;
 
+    @Mock
+    private BookCatalogService catalogService;
+
+    @Mock
+    private PriceSnapshotMapper snapshotMapper;
+
     @InjectMocks
     private PriceRefreshJob job;
 
@@ -50,6 +58,23 @@ class PriceRefreshJobTest {
         assertEquals(2, count);
         verify(fetchQueue).enqueueLow("9787020002207");
         verify(fetchQueue).enqueueLow("9787536692930");
+    }
+
+    @Test
+    @DisplayName("全书目预抓: 仅缺价/过期的 ISBN 入队, 新鲜快照跳过")
+    void enrichDailyEnqueuesMissingOrStaleOnly() {
+        when(catalogService.listAllIsbn())
+                .thenReturn(List.of("978A", "978B", "978C"));
+        // 978B 有新鲜快照 → 跳过；978A/978C 缺价或过期 → 入队
+        when(snapshotMapper.freshIsbns(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of("978B"));
+
+        int count = job.enrichDaily();
+
+        assertEquals(2, count);
+        verify(fetchQueue).enqueueLow("978A");
+        verify(fetchQueue).enqueueLow("978C");
+        verify(fetchQueue, never()).enqueueLow("978B");
     }
 
     @Test

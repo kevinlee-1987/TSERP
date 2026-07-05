@@ -5,6 +5,7 @@ import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
 import com.tserp.catalog.entity.BookCatalog;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -35,4 +36,7 @@ public interface BookCatalogService {
 
     /** 待建档队列 */
     PageVO<CatalogVO> pendingPage(long current, long size);
+
+    /** 全部已建档 ISBN（排除黑名单）——供每日价格预抓覆盖全书目 */
+    List<String> listAllIsbn();
 }
