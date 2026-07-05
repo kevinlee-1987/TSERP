@@ -29,4 +29,11 @@ public interface ChannelAdapter {
 
     /** 发货回传（T4.4 接入） */
     void pushShipment(String channelOrderNo, String carrier, String trackingNo);
+
+    /**
+     * 刷新店铺授权 token（03 文档 6.4：到期前3天自动刷新）
+     *
+     * @return 新的过期时间
+     */
+    java.time.LocalDateTime refreshToken(Long shopId);
 }

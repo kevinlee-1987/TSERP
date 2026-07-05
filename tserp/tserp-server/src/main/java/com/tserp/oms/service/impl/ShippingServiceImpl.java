@@ -49,6 +49,7 @@ public class ShippingServiceImpl implements ShippingService {
     private final BookItemService bookItemService;
     private final StockLogService stockLogService;
     private final ChannelGateway channelGateway;
+    private final com.tserp.system.service.OperationLogService operationLogService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -96,6 +97,10 @@ public class ShippingServiceImpl implements ShippingService {
         } catch (Exception e) {
             log.error("发货回传失败 {}/{}: {}", order.getChannel(), order.getChannelOrderNo(), e.getMessage());
         }
+        operationLogService.record(operatorId, "oms", "ship",
+                cn.hutool.json.JSONUtil.toJsonStr(java.util.Map.of(
+                        "orderNo", order.getChannelOrderNo(),
+                        "carrier", req.getCarrier(), "trackingNo", req.getTrackingNo())));
         log.info("订单 {} 已发货 {} 单号 {}", order.getChannelOrderNo(), req.getCarrier(), req.getTrackingNo());
     }
 

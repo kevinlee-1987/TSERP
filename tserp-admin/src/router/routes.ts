@@ -74,7 +74,7 @@ export const asyncRoutes: RouteRecordRaw[] = [
       {
         path: 'system',
         name: 'System',
-        component: Placeholder,
+        component: () => import('@/views/system/index.vue'),
         meta: { title: '系统管理', icon: 'Setting', roles: ['ADMIN'] },
       },
     ],

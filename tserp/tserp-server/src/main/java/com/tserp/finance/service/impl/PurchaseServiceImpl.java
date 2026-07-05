@@ -45,6 +45,7 @@ public class PurchaseServiceImpl implements PurchaseService {
     private final PurchaseBatchMapper batchMapper;
     private final StockQueryService stockQueryService;
     private final StringRedisTemplate redis;
+    private final com.tserp.system.service.OperationLogService operationLogService;
 
     @Override
     public List<SupplierDTO> supplierList() {
@@ -133,6 +134,9 @@ public class PurchaseServiceImpl implements PurchaseService {
         batch.setUnitCost(total.divide(BigDecimal.valueOf(qty), 4, RoundingMode.HALF_UP));
         batch.setStatus("closed");
         batchMapper.updateById(batch);
+        operationLogService.record(null, "finance", "batchClose",
+                cn.hutool.json.JSONUtil.toJsonStr(Map.of("batchNo", batch.getBatchNo(),
+                        "qty", qty, "totalCost", total, "unitCost", batch.getUnitCost())));
         log.info("批次 {} 结批: {} 册, 单册 {}, 末件 {}", batch.getBatchNo(), qty, perItem, lastItem);
         return qty;
     }

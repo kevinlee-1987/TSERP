@@ -53,6 +53,7 @@ public class OrderServiceImpl implements OrderService {
     private final BookCatalogService catalogService;
     private final RedissonClient redissonClient;
     private final StockSyncPublisher stockSyncPublisher;
+    private final com.tserp.infra.alert.AlertService alertService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -97,6 +98,10 @@ public class OrderServiceImpl implements OrderService {
         } else {
             log.error("超卖异常单: {}/{} 无可锁定库存, 已标记 REFUNDING 进人工处理队列",
                     channel, dto.getChannelOrderNo());
+            alertService.alert("超卖异常单",
+                    String.format("%s/%s 出单时无可锁定库存(%s %s), 已标记 REFUNDING 待客服处理",
+                            channel, dto.getChannelOrderNo(),
+                            listing.getIsbn13(), listing.getConditionGrade()));
         }
 
         // 防超卖联动（6.2 步骤2-3）：发 STOCK_SYNC_EVENT（事务提交后投递），

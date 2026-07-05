@@ -47,6 +47,9 @@ class PurchaseBatchCloseTest {
     @Mock
     private StringRedisTemplate redis;
 
+    @Mock
+    private com.tserp.system.service.OperationLogService operationLogService;
+
     @InjectMocks
     private PurchaseServiceImpl purchaseService;
 

@@ -66,6 +66,7 @@ public class ListingServiceImpl implements ListingService {
     private final StockQueryService stockQueryService;
     private final BookItemService bookItemService;
     private final com.tserp.infra.alert.AlertService alertService;
+    private final com.tserp.system.service.OperationLogService operationLogService;
 
     /** 参考价达到该阈值的组合建议单册单链接 */
     @Value("${tserp.listing.single-price-threshold:50}")
@@ -125,6 +126,9 @@ public class ListingServiceImpl implements ListingService {
                     .isbn13(isbn13).title(title).conditionGrade(grade)
                     .price(price).qty(avail).build());
             listingMapper.insert(listing);
+            operationLogService.record(null, "product", "publish",
+                    cn.hutool.json.JSONUtil.toJsonStr(Map.of("channel", channel,
+                            "isbn13", isbn13, "grade", grade, "qty", avail, "status", listing.getStatus())));
             results.add(toVO(listing));
         }
         return results;
@@ -213,6 +217,10 @@ public class ListingServiceImpl implements ListingService {
         listing.setStatus(ListingStatus.OFF_SHELF.name());
         listing.setSyncedAt(LocalDateTime.now());
         listingMapper.updateById(listing);
+        operationLogService.record(null, "product", "offShelf",
+                cn.hutool.json.JSONUtil.toJsonStr(Map.of("listingId", listingId,
+                        "channel", listing.getChannel(), "channelItemId",
+                        Objects.requireNonNullElse(listing.getChannelItemId(), ""))));
     }
 
     @Override

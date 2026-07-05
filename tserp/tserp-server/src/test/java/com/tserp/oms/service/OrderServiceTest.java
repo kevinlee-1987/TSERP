@@ -78,6 +78,9 @@ class OrderServiceTest {
     @Mock
     private com.tserp.product.sync.StockSyncPublisher stockSyncPublisher;
 
+    @Mock
+    private com.tserp.infra.alert.AlertService alertService;
+
     @InjectMocks
     private OrderServiceImpl orderService;
 

@@ -71,6 +71,9 @@ class ListingServiceTest {
     private com.tserp.infra.alert.AlertService alertService;
 
     @Mock
+    private com.tserp.system.service.OperationLogService operationLogService;
+
+    @Mock
     private ChannelAdapter kongfzAdapter;
 
     @Mock

@@ -66,4 +66,12 @@ public class MockChannelAdapter implements ChannelAdapter {
         recorder.record(channel, "pushShipment", channelOrderNo, carrier + ":" + trackingNo);
         log.info("[Mock:{}] pushShipment {} {}:{}", channel, channelOrderNo, carrier, trackingNo);
     }
+
+    @Override
+    public java.time.LocalDateTime refreshToken(Long shopId) {
+        java.time.LocalDateTime newExpiry = java.time.LocalDateTime.now().plusDays(30);
+        recorder.record(channel, "refreshToken", String.valueOf(shopId), "→" + newExpiry.toLocalDate());
+        log.info("[Mock:{}] refreshToken shop={} → {}", channel, shopId, newExpiry);
+        return newExpiry;
+    }
 }

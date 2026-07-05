@@ -73,6 +73,9 @@ class ShippingServiceTest {
     private ChannelGateway channelGateway;
 
     @Mock
+    private com.tserp.system.service.OperationLogService operationLogService;
+
+    @Mock
     private ChannelAdapter adapter;
 
     @InjectMocks

@@ -1,14 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import * as Icons from '@element-plus/icons-vue'
 import router, { resetRouterAdded } from '@/router'
 import { useUserStore } from '@/stores/user'
+import { unreadCount } from '@/api/system'
 
 const route = useRoute()
 const vueRouter = useRouter()
 const userStore = useUserStore()
+
+// 消息中心未读角标（60s 轮询；非 ADMIN 无系统管理权限则静默失败）
+const unread = ref(0)
+let unreadTimer: number | undefined
+
+async function refreshUnread() {
+  try {
+    unread.value = await unreadCount()
+  } catch {
+    unread.value = 0
+  }
+}
+
+onMounted(() => {
+  refreshUnread()
+  unreadTimer = window.setInterval(refreshUnread, 60000)
+})
+onUnmounted(() => window.clearInterval(unreadTimer))
 
 /** 从已注册路由中取出布局子路由作为菜单项 */
 const menuRoutes = computed(() =>
@@ -43,6 +62,9 @@ async function handleLogout() {
     <el-container>
       <el-header class="header">
         <span class="page-title">{{ route.meta?.title }}</span>
+        <el-badge :value="unread" :hidden="unread === 0" class="bell" @click="vueRouter.push('/system')">
+          <el-icon :size="18" class="bell-icon"><component :is="Icons.Bell" /></el-icon>
+        </el-badge>
         <el-dropdown @command="handleLogout">
           <span class="user">
             {{ userStore.realName || userStore.username }}
@@ -90,6 +112,14 @@ async function handleLogout() {
 .page-title {
   font-size: 15px;
   font-weight: 500;
+  flex: 1;
+}
+.bell {
+  margin-right: 20px;
+  cursor: pointer;
+}
+.bell-icon {
+  color: #606266;
 }
 .user {
   cursor: pointer;
