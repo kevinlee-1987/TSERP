@@ -22,6 +22,13 @@ private val DarkColors = darkColorScheme(
     background = Color(0xFF0D1B2A),
     surface = Color(0xFF1B2A3A),
     error = Color(0xFFE5484D),
+    // on* 系列显式定为浅色：darkColorScheme 默认 on* 偏深，
+    // 会导致按钮/文字深色字压深色底看不清（仓库环境要高对比）
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onBackground = Color(0xFFE6EDF3),
+    onSurface = Color(0xFFE6EDF3),
+    onError = Color.White,
 )
 
 private val PdaTypography = Typography(
