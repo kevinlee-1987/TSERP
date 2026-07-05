@@ -1,6 +1,22 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import {
+  GridComponent,
+  LegendComponent,
+  TitleComponent,
+  TooltipComponent,
+} from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { ComposeOption, EChartsType } from 'echarts/core'
+import type { BarSeriesOption, LineSeriesOption, PieSeriesOption } from 'echarts/charts'
+import type {
+  GridComponentOption,
+  LegendComponentOption,
+  TitleComponentOption,
+  TooltipComponentOption,
+} from 'echarts/components'
 import {
   reportAging,
   reportDaily,
@@ -11,15 +27,28 @@ import {
 } from '@/api/report'
 import { CHANNEL } from '@/utils/enums'
 
+// 按需注册：仅本页用到的图表/组件/渲染器，避免全量引入 echarts（~1.2MB）
+echarts.use([BarChart, LineChart, PieChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, CanvasRenderer])
+
+type EcOption = ComposeOption<
+  | BarSeriesOption
+  | LineSeriesOption
+  | PieSeriesOption
+  | TitleComponentOption
+  | TooltipComponentOption
+  | LegendComponentOption
+  | GridComponentOption
+>
+
 const dailyRef = ref<HTMLDivElement>()
 const salesPieRef = ref<HTMLDivElement>()
 const profitRef = ref<HTMLDivElement>()
 const agingRef = ref<HTMLDivElement>()
 const profitRows = ref<ProfitRow[]>([])
 const kpiRows = ref<SorterKpiRow[]>([])
-const charts: echarts.ECharts[] = []
+const charts: EChartsType[] = []
 
-function mount(el: HTMLDivElement | undefined, option: echarts.EChartsOption) {
+function mount(el: HTMLDivElement | undefined, option: EcOption) {
   if (!el) return
   const chart = echarts.init(el)
   chart.setOption(option)

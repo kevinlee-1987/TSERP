@@ -10,6 +10,7 @@ import com.tserp.common.exception.BizException;
 import com.tserp.common.exception.ErrorCode;
 import com.tserp.system.entity.SysUser;
 import com.tserp.system.mapper.SysUserMapper;
+import com.tserp.system.security.RolePermissions;
 import com.tserp.system.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,7 @@ public class AuthServiceImpl implements AuthService {
                 .username(user.getUsername())
                 .realName(user.getRealName())
                 .roles(roles)
+                .perms(RolePermissions.resolve(roles))
                 .build();
     }
 }

@@ -43,14 +43,14 @@
 ## E. 技术债与优化
 
 - [ ] PDA 真机联调：汉印蓝牙打印 SDK（`PrinterManager` 为日志桩）、商米 L2s 广播模式实测、断网重放真机验证
-- [ ] 用户/角色管理页（A2 system 清单项；后端 sys_user 仅初始 admin，无 CRUD 接口）
-- [ ] 细粒度按钮权限：`StpInterfaceImpl.getPermissionList` 返回空，前端 `v-perm` 指令未实现
-- [ ] 采购收书前端页（仍为占位页；后端接口已全）
-- [ ] 工作台 dashboard 数字卡片接真实统计接口（今日入库/待上架/待发货/异常单）
+- [x] 用户/角色管理页（A2 system 清单项）：后端 `AdminUserController` 用户 CRUD（末位管理员保护/禁止操作自身）+ 系统页「用户管理」tab
+- [x] 细粒度按钮权限：`StpInterfaceImpl.getPermissionList` 经 `RolePermissions` 注册表返回权限码（ADMIN 通配 `*`）+ 前端 `v-perm` 指令。※ 各角色权限矩阵标 `TODO(BIZ)` 待确认
+- [x] 采购收书前端页：`views/purchase/index.vue`（收书批次创建/结批 + 供应商 CRUD），路由从 Placeholder 切真实页
+- [x] 工作台 dashboard 数字卡片接真实统计接口（今日入库/待上架/待发货/异常单）：`AdminDashboardController` + `DashboardService` 经 BookItem/Order Service 计数
 - [ ] 高价书 RARE 提醒进消息中心（PRD 3.6；当前仅 PDA 横幅+震动）
-- [ ] 库存聚合视图内存分组 → SQL GROUP BY（注释已标：日万册量级前无碍）
-- [ ] 报表销售额依赖 orders.paid_at（渠道不回传付款时间时为 0，需兜底口径）
-- [ ] 前端构建 chunk >500KB 告警（element-plus 全量引入，可改按需/manualChunks）
+- [x] 库存聚合视图内存分组 → SQL GROUP BY：`BookItemMapper.aggregatePage/aggregateGroupCount/locationDist` 分页聚合，仅本页取库位分布
+- [x] 报表销售额依赖 orders.paid_at 兜底口径：`ReportMapper.dailySales` 改 `COALESCE(paid_at, created_at)`，缺付款时间按建单日计
+- [x] 前端构建 chunk >500KB 告警：report 页 echarts 改按需引入（1.13MB→555KB）+ vite manualChunks 拆 element-plus/vue/vendor。※ element-plus 全量按需化（unplugin）为更深一步优化，未做
 - [ ] 03 文档第 8 节 P0 验收项逐条复核（并发 20 PDA 压测已部分覆盖：100 并发发码/双渠道并发出单）
 
 ## 运行速查

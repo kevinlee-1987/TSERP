@@ -165,6 +165,12 @@ public class OrderServiceImpl implements OrderService {
                 .toList(), page.getTotal(), page.getCurrent(), page.getSize());
     }
 
+    @Override
+    public long countByStatus(OrderStatus status) {
+        return orderMapper.selectCount(
+                Wrappers.<Order>lambdaQuery().eq(Order::getStatus, status.name()));
+    }
+
     private OrderVO toVO(Order order, List<OrderItem> items) {
         return OrderVO.builder()
                 .id(order.getId())

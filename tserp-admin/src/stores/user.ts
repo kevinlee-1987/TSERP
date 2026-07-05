@@ -8,6 +8,7 @@ interface UserState {
   username: string
   realName: string
   roles: string[]
+  perms: string[]
 }
 
 export const useUserStore = defineStore('user', {
@@ -17,7 +18,13 @@ export const useUserStore = defineStore('user', {
     username: '',
     realName: '',
     roles: [],
+    perms: [],
   }),
+  getters: {
+    /** 是否拥有某按钮级权限码（ADMIN 通配 * 放行一切） */
+    hasPerm: (state) => (code: string) =>
+      state.perms.includes('*') || state.perms.includes(code),
+  },
   actions: {
     async login(username: string, password: string) {
       const vo = await authApi.login({ username, password })
@@ -29,6 +36,7 @@ export const useUserStore = defineStore('user', {
       this.username = vo.username
       this.realName = vo.realName
       this.roles = vo.roles
+      this.perms = vo.perms ?? []
     },
     async logout() {
       try {

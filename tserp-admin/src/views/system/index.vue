@@ -1,21 +1,108 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  createUser,
+  deleteUser,
+  listRoles,
   listShops,
   markAllRead,
   markRead,
   pageLogs,
   pageMessages,
+  pageUsers,
+  resetUserPwd,
   saveShop,
   tokenRefresh,
+  updateUser,
   type OperationLog,
+  type RoleRow,
   type ShopRow,
   type SysMessage,
+  type SysUserRow,
 } from '@/api/system'
 import { CHANNEL } from '@/utils/enums'
 
-const activeTab = ref('shop')
+const activeTab = ref('user')
+
+// ---- 用户/角色管理 ----
+const users = ref<SysUserRow[]>([])
+const userTotal = ref(0)
+const roles = ref<RoleRow[]>([])
+const userQuery = reactive({ current: 1, size: 20, keyword: '' })
+const userDialog = ref(false)
+const userForm = reactive({ id: 0, username: '', password: '', realName: '', roleCodes: [] as string[], enabled: true })
+const isEdit = ref(false)
+
+function roleLabel(code: string) {
+  return roles.value.find((r) => r.code === code)?.label ?? code
+}
+
+async function loadUsers() {
+  const page = await pageUsers({ ...userQuery, keyword: userQuery.keyword || undefined })
+  users.value = page.records
+  userTotal.value = page.total
+}
+
+function openCreateUser() {
+  isEdit.value = false
+  Object.assign(userForm, { id: 0, username: '', password: '', realName: '', roleCodes: [], enabled: true })
+  userDialog.value = true
+}
+
+function openEditUser(row: SysUserRow) {
+  isEdit.value = true
+  Object.assign(userForm, {
+    id: row.id,
+    username: row.username,
+    password: '',
+    realName: row.realName ?? '',
+    roleCodes: [...row.roleCodes],
+    enabled: row.enabled === 1,
+  })
+  userDialog.value = true
+}
+
+async function doSaveUser() {
+  if (!userForm.username) return ElMessage.warning('请填写用户名')
+  if (isEdit.value) {
+    await updateUser(userForm.id, {
+      realName: userForm.realName,
+      roleCodes: userForm.roleCodes,
+      enabled: userForm.enabled,
+    })
+    ElMessage.success('已更新')
+  } else {
+    if (!userForm.password) return ElMessage.warning('请填写初始密码')
+    await createUser({
+      username: userForm.username,
+      password: userForm.password,
+      realName: userForm.realName,
+      roleCodes: userForm.roleCodes,
+      enabled: userForm.enabled,
+    })
+    ElMessage.success('已创建')
+  }
+  userDialog.value = false
+  await loadUsers()
+}
+
+async function doResetPwd(row: SysUserRow) {
+  const { value } = await ElMessageBox.prompt(`为「${row.username}」设置新密码`, '重置密码', {
+    inputType: 'password',
+    inputPattern: /.+/,
+    inputErrorMessage: '密码不能为空',
+  })
+  await resetUserPwd(row.id, value)
+  ElMessage.success('密码已重置')
+}
+
+async function doDeleteUser(row: SysUserRow) {
+  await ElMessageBox.confirm(`确认删除用户「${row.username}」？`, '删除确认', { type: 'warning' })
+  await deleteUser(row.id)
+  ElMessage.success('已删除')
+  await loadUsers()
+}
 
 // ---- 店铺授权 ----
 const shops = ref<ShopRow[]>([])
@@ -88,12 +175,61 @@ async function loadLogs() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadShops(), loadMessages(), loadLogs()])
+  roles.value = await listRoles()
+  await Promise.all([loadUsers(), loadShops(), loadMessages(), loadLogs()])
 })
 </script>
 
 <template>
   <el-tabs v-model="activeTab">
+    <el-tab-pane label="用户管理" name="user">
+      <div class="toolbar">
+        <el-input
+          v-model="userQuery.keyword"
+          placeholder="用户名/姓名"
+          clearable
+          style="width: 200px"
+          @keyup.enter="loadUsers"
+          @clear="loadUsers"
+        />
+        <el-button @click="loadUsers">查询</el-button>
+        <el-button v-perm="'system:user:add'" type="primary" @click="openCreateUser">新建用户</el-button>
+      </div>
+      <el-table :data="users" border>
+        <el-table-column prop="username" label="用户名" width="140" />
+        <el-table-column prop="realName" label="姓名" width="120" />
+        <el-table-column label="角色" min-width="200">
+          <template #default="{ row }">
+            <el-tag v-for="c in row.roleCodes" :key="c" size="small" class="role-tag">{{ roleLabel(c) }}</el-tag>
+            <span v-if="!row.roleCodes.length" class="muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.enabled === 1 ? 'success' : 'info'" size="small">
+              {{ row.enabled === 1 ? '启用' : '停用' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="创建时间" width="170" />
+        <el-table-column label="操作" width="220">
+          <template #default="{ row }">
+            <el-button v-perm="'system:user:edit'" link type="primary" @click="openEditUser(row)">编辑</el-button>
+            <el-button v-perm="'system:user:resetPwd'" link type="warning" @click="doResetPwd(row)">重置密码</el-button>
+            <el-button v-perm="'system:user:delete'" link type="danger" @click="doDeleteUser(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="userQuery.current"
+        :page-size="userQuery.size"
+        :total="userTotal"
+        layout="total, prev, pager, next"
+        class="pager"
+        @current-change="loadUsers"
+      />
+    </el-tab-pane>
+
     <el-tab-pane label="店铺授权" name="shop">
       <div class="toolbar">
         <el-button type="primary" @click="doTokenRefresh">刷新到期 Token</el-button>
@@ -186,6 +322,28 @@ onMounted(async () => {
     </el-tab-pane>
   </el-tabs>
 
+  <el-dialog v-model="userDialog" :title="isEdit ? '编辑用户' : '新建用户'" width="460px">
+    <el-form label-width="90px">
+      <el-form-item label="用户名">
+        <el-input v-model="userForm.username" :disabled="isEdit" placeholder="登录用户名，唯一" />
+      </el-form-item>
+      <el-form-item v-if="!isEdit" label="初始密码">
+        <el-input v-model="userForm.password" type="password" show-password placeholder="初始登录密码" />
+      </el-form-item>
+      <el-form-item label="姓名"><el-input v-model="userForm.realName" /></el-form-item>
+      <el-form-item label="角色">
+        <el-select v-model="userForm.roleCodes" multiple placeholder="选择角色" style="width: 100%">
+          <el-option v-for="r in roles" :key="r.code" :label="r.label" :value="r.code" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="启用"><el-switch v-model="userForm.enabled" /></el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="userDialog = false">取消</el-button>
+      <el-button type="primary" @click="doSaveUser">保存</el-button>
+    </template>
+  </el-dialog>
+
   <el-dialog v-model="shopDialog" :title="`配置授权 · ${shopForm.shopName}`" width="440px">
     <el-form label-width="90px">
       <el-form-item label="AppKey"><el-input v-model="shopForm.appKey" placeholder="留空则不修改" /></el-form-item>
@@ -236,6 +394,9 @@ onMounted(async () => {
   color: #909399;
   font-size: 12px;
   margin: 4px 0;
+}
+.role-tag {
+  margin-right: 6px;
 }
 .shop-actions {
   margin-top: 10px;

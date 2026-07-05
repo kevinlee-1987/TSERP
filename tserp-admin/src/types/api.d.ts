@@ -12,4 +12,6 @@ export interface LoginVO {
   username: string
   realName: string
   roles: string[]
+  /** 按钮级权限码；ADMIN 为通配 ['*'] */
+  perms: string[]
 }
