@@ -91,6 +91,12 @@ tserp:
     third-party:
       mock: true               # 第三方价格 API 选型后置 false
     redis-ttl-days: 7          # 价格缓存 TTL
-    stale-days: 30             # 快照超过 N 天标 stale
+    stale-days: 30             # 快照超过 N 天标 stale（读路径 stale 提示用）
     consume-interval-ms: 500   # 抓取队列消费间隔
-    nightly-cron: "0 0 2 * * ?"
+    nightly-cron: "0 0 2 * * ?" # 每日全书目预抓时间（缺价/过期入队）
+    crawler:
+      enabled: true            # true=队列交浏览器插件消费(停用进程内 Mock 消费); 纯 Mock 开发时置 false
+    enrich:
+      refresh-days: 7          # 每日预抓：快照超过 N 天(或缺失)才重爬
+  spider:
+    secret: mock-spider-secret # 插件回填验签密钥(X-Spider-Secret)；上线务必改掉，并同步改插件配置
