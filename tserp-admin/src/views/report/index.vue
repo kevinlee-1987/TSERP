@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import * as echarts from 'echarts'
+import {
+  reportAging,
+  reportDaily,
+  reportProfit,
+  reportSorterKpi,
+  type ProfitRow,
+  type SorterKpiRow,
+} from '@/api/report'
+import { CHANNEL } from '@/utils/enums'
+
+const dailyRef = ref<HTMLDivElement>()
+const salesPieRef = ref<HTMLDivElement>()
+const profitRef = ref<HTMLDivElement>()
+const agingRef = ref<HTMLDivElement>()
+const profitRows = ref<ProfitRow[]>([])
+const kpiRows = ref<SorterKpiRow[]>([])
+const charts: echarts.ECharts[] = []
+
+function mount(el: HTMLDivElement | undefined, option: echarts.EChartsOption) {
+  if (!el) return
+  const chart = echarts.init(el)
+  chart.setOption(option)
+  charts.push(chart)
+}
+
+function channelLabel(code: string) {
+  return CHANNEL[code]?.label ?? code
+}
+
+onMounted(async () => {
+  const [daily, profit, aging, kpi] = await Promise.all([
+    reportDaily(30),
+    reportProfit('channel'),
+    reportAging(),
+    reportSorterKpi(7),
+  ])
+  profitRows.value = profit
+  kpiRows.value = kpi
+
+  mount(dailyRef.value, {
+    title: { text: '近30天 入库/出库/销售额', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['入库册数', '出库册数', '销售额'], top: 24 },
+    grid: { top: 60, left: 50, right: 50, bottom: 30 },
+    xAxis: { type: 'category', data: daily.map((d) => d.date.slice(5)) },
+    yAxis: [
+      { type: 'value', name: '册' },
+      { type: 'value', name: '¥' },
+    ],
+    series: [
+      { name: '入库册数', type: 'line', data: daily.map((d) => d.inboundCount) },
+      { name: '出库册数', type: 'line', data: daily.map((d) => d.outboundCount) },
+      { name: '销售额', type: 'bar', yAxisIndex: 1, data: daily.map((d) => d.salesAmount) },
+    ],
+  })
+
+  mount(salesPieRef.value, {
+    title: { text: '渠道销售占比（收入）', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'item', formatter: '{b}: ¥{c} ({d}%)' },
+    series: [{
+      type: 'pie',
+      radius: ['35%', '65%'],
+      data: profit.map((p) => ({ name: channelLabel(p.dimension), value: p.revenue })),
+    }],
+  })
+
+  mount(profitRef.value, {
+    title: { text: '渠道利润构成', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['收入', '书成本', '平台费', '快递包材', '利润'], top: 24 },
+    grid: { top: 60, left: 50, right: 20, bottom: 30 },
+    xAxis: { type: 'category', data: profit.map((p) => channelLabel(p.dimension)) },
+    yAxis: { type: 'value', name: '¥' },
+    series: [
+      { name: '收入', type: 'bar', data: profit.map((p) => p.revenue) },
+      { name: '书成本', type: 'bar', stack: 'cost', data: profit.map((p) => p.bookCost) },
+      { name: '平台费', type: 'bar', stack: 'cost', data: profit.map((p) => p.platformFee) },
+      { name: '快递包材', type: 'bar', stack: 'cost', data: profit.map((p) => p.shipCost) },
+      { name: '利润', type: 'bar', data: profit.map((p) => p.profit) },
+    ],
+  })
+
+  mount(agingRef.value, {
+    title: { text: '在库库龄分布', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['册数', '参考价值'], top: 24 },
+    grid: { top: 60, left: 50, right: 50, bottom: 30 },
+    xAxis: { type: 'category', data: aging.map((a) => a.bucket) },
+    yAxis: [
+      { type: 'value', name: '册' },
+      { type: 'value', name: '¥' },
+    ],
+    series: [
+      { name: '册数', type: 'bar', data: aging.map((a) => a.itemCount) },
+      { name: '参考价值', type: 'line', yAxisIndex: 1, data: aging.map((a) => a.refValue) },
+    ],
+  })
+})
+
+onBeforeUnmount(() => charts.forEach((c) => c.dispose()))
+</script>
+
+<template>
+  <div>
+    <el-row :gutter="16">
+      <el-col :span="24"><el-card shadow="never"><div ref="dailyRef" class="chart chart-wide" /></el-card></el-col>
+    </el-row>
+    <el-row :gutter="16" class="mt">
+      <el-col :span="8"><el-card shadow="never"><div ref="salesPieRef" class="chart" /></el-card></el-col>
+      <el-col :span="8"><el-card shadow="never"><div ref="profitRef" class="chart" /></el-card></el-col>
+      <el-col :span="8"><el-card shadow="never"><div ref="agingRef" class="chart" /></el-card></el-col>
+    </el-row>
+    <el-row :gutter="16" class="mt">
+      <el-col :span="12">
+        <el-card shadow="never">
+          <template #header>分拣人效（近7天）</template>
+          <el-table :data="kpiRows" size="small" border>
+            <el-table-column prop="date" label="日期" width="110" />
+            <el-table-column prop="sorterName" label="分拣员" />
+            <el-table-column prop="inboundCount" label="入库册数" width="100" />
+          </el-table>
+        </el-card>
+      </el-col>
+      <el-col :span="12">
+        <el-card shadow="never">
+          <template #header>渠道利润明细</template>
+          <el-table :data="profitRows" size="small" border>
+            <el-table-column label="渠道" width="90">
+              <template #default="{ row }">{{ CHANNEL[row.dimension]?.label ?? row.dimension }}</template>
+            </el-table-column>
+            <el-table-column prop="orderCount" label="订单" width="70" />
+            <el-table-column prop="revenue" label="收入" width="90" />
+            <el-table-column prop="bookCost" label="书成本" width="90" />
+            <el-table-column prop="shipCost" label="快递包材" width="90" />
+            <el-table-column prop="profit" label="利润" />
+          </el-table>
+        </el-card>
+      </el-col>
+    </el-row>
+  </div>
+</template>
+
+<style scoped>
+.chart {
+  height: 300px;
+}
+.chart-wide {
+  height: 320px;
+}
+.mt {
+  margin-top: 16px;
+}
+</style>

@@ -366,6 +366,61 @@ public class ListingServiceImpl implements ListingService {
                 .toList();
     }
 
+    @Override
+    public int applyMarkdown(List<com.tserp.pricing.job.MarkdownJob.MarkdownTier> tiers) {
+        List<Listing> onSale = listingMapper.selectList(Wrappers.<Listing>lambdaQuery()
+                .eq(Listing::getMode, ListingMode.AGGR.name())
+                .eq(Listing::getStatus, ListingStatus.ON_SALE.name()));
+        int affected = 0;
+        for (Listing listing : onSale) {
+            List<BookItem> group = stockQueryService.listInStockItems().stream()
+                    .filter(i -> i.getIsbn13().equals(listing.getIsbn13())
+                            && i.getConditionGrade().equals(listing.getConditionGrade()))
+                    .toList();
+            if (group.isEmpty()) {
+                continue;
+            }
+            // 组内最老在库册的库龄决定降价档
+            long age = group.stream()
+                    .map(BookItem::getInboundAt)
+                    .filter(Objects::nonNull)
+                    .map(t -> java.time.Duration.between(t, LocalDateTime.now()).toDays())
+                    .max(Comparator.naturalOrder())
+                    .orElse(0L);
+            var tier = tiers.stream().filter(t -> age >= t.ageDays()).findFirst().orElse(null);
+            if (tier == null) {
+                continue;
+            }
+            BigDecimal baseRef = group.stream()
+                    .map(BookItem::getRefPrice)
+                    .filter(Objects::nonNull)
+                    .max(Comparator.naturalOrder())
+                    .orElse(null);
+            if (baseRef == null) {
+                continue;
+            }
+            BigDecimal newPrice = baseRef.multiply(tier.discount())
+                    .setScale(2, java.math.RoundingMode.HALF_UP);
+            // 滞销降价只降不升：目标价不低于现价则跳过（现价可能已人工调低）
+            if (listing.getPrice() != null && newPrice.compareTo(listing.getPrice()) >= 0) {
+                continue;
+            }
+            try {
+                channelGateway.adapter(listing.getChannel())
+                        .updatePrice(listing.getChannelItemId(), newPrice);
+                listing.setPrice(newPrice);
+                listing.setSyncedAt(LocalDateTime.now());
+                listingMapper.updateById(listing);
+                affected++;
+                log.info("滞销降价: {} {}({}) 库龄{}天 → ¥{}", listing.getChannel(),
+                        listing.getIsbn13(), listing.getConditionGrade(), age, newPrice);
+            } catch (Exception e) {
+                log.warn("滞销降价渠道调价失败 listing={}: {}", listing.getId(), e.getMessage());
+            }
+        }
+        return affected;
+    }
+
     private int countInStock(String isbn13, String grade) {
         return stockQueryService.countInStockByGrade(isbn13).getOrDefault(grade, 0);
     }

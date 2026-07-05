@@ -39,6 +39,7 @@ public class AdminPricingController {
     private final PriceService priceService;
     private final PriceFetchQueue fetchQueue;
     private final PricingRuleService pricingRuleService;
+    private final com.tserp.pricing.job.MarkdownJob markdownJob;
 
     @Operation(summary = "规则列表")
     @GetMapping("/rule/list")
@@ -64,6 +65,12 @@ public class AdminPricingController {
     public Result<Map<String, Object>> recalc() {
         int affected = pricingRuleService.recalc();
         return Result.ok(Map.of("affected", affected));
+    }
+
+    @Operation(summary = "手动触发滞销降价", description = "按 markdown_policy 对超龄在售 AGGR 链接降价（夜间 Job 同逻辑）")
+    @PostMapping("/markdown/trigger")
+    public Result<Map<String, Object>> markdownTrigger() {
+        return Result.ok(Map.of("affected", markdownJob.trigger()));
     }
 
     @Operation(summary = "手动触发批量价格预抓", description = "在库 ISBN 去重入低优先级队列（夜间 Job 同逻辑）")

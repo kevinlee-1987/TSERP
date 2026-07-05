@@ -1,0 +1,109 @@
+package com.tserp.finance.mapper;
+
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 报表只读聚合查询。
+ * 说明：报表天然跨业务域，此处直接对表做只读聚合 SQL，
+ * 不复用/不修改任何业务模块的 Mapper 与实体（跨模块规范的报表例外，只读）。
+ *
+ * @author tserp
+ */
+public interface ReportMapper {
+
+    @Select("""
+            SELECT DATE_FORMAT(inbound_at, '%Y-%m-%d') AS d, COUNT(*) AS cnt
+            FROM book_item WHERE inbound_at >= #{since}
+            GROUP BY d ORDER BY d
+            """)
+    List<Map<String, Object>> dailyInbound(@Param("since") LocalDateTime since);
+
+    @Select("""
+            SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS d, COUNT(*) AS cnt
+            FROM stock_log WHERE action = 'OUTBOUND' AND created_at >= #{since}
+            GROUP BY d ORDER BY d
+            """)
+    List<Map<String, Object>> dailyOutbound(@Param("since") LocalDateTime since);
+
+    @Select("""
+            SELECT DATE_FORMAT(paid_at, '%Y-%m-%d') AS d, IFNULL(SUM(amount), 0) AS amt
+            FROM orders WHERE paid_at >= #{since} AND status NOT IN ('CLOSED', 'WAIT_PAY')
+            GROUP BY d ORDER BY d
+            """)
+    List<Map<String, Object>> dailySales(@Param("since") LocalDateTime since);
+
+    /** 利润-渠道维度（发货完成的订单口径） */
+    @Select("""
+            SELECT o.channel AS dimension,
+                   COUNT(DISTINCT o.id) AS orderCount,
+                   COUNT(oi.id) AS itemCount,
+                   IFNULL(SUM(oi.price), 0) AS revenue,
+                   IFNULL(SUM(bi.cost_allocated), 0) AS bookCost
+            FROM orders o
+            JOIN order_item oi ON oi.order_id = o.id
+            JOIN book_item bi ON bi.id = oi.book_item_id
+            WHERE o.status IN ('SHIPPED', 'FINISHED')
+            GROUP BY o.channel
+            """)
+    List<Map<String, Object>> profitByChannel();
+
+    /** 利润-批次维度 */
+    @Select("""
+            SELECT IFNULL(pb.batch_no, '(无批次)') AS dimension,
+                   COUNT(DISTINCT o.id) AS orderCount,
+                   COUNT(oi.id) AS itemCount,
+                   IFNULL(SUM(oi.price), 0) AS revenue,
+                   IFNULL(SUM(bi.cost_allocated), 0) AS bookCost
+            FROM orders o
+            JOIN order_item oi ON oi.order_id = o.id
+            JOIN book_item bi ON bi.id = oi.book_item_id
+            LEFT JOIN purchase_batch pb ON pb.id = bi.purchase_batch_id
+            WHERE o.status IN ('SHIPPED', 'FINISHED')
+            GROUP BY pb.batch_no
+            """)
+    List<Map<String, Object>> profitByBatch();
+
+    /** 渠道维度的平台费与运费包材（订单级） */
+    @Select("""
+            SELECT o.channel AS dimension,
+                   IFNULL(SUM(o.platform_fee), 0) AS platformFee,
+                   IFNULL(SUM(s.ship_cost), 0) + IFNULL(SUM(s.pack_cost), 0) AS shipCost
+            FROM orders o
+            LEFT JOIN shipment s ON s.order_id = o.id
+            WHERE o.status IN ('SHIPPED', 'FINISHED')
+            GROUP BY o.channel
+            """)
+    List<Map<String, Object>> feesByChannel();
+
+    @Select("""
+            SELECT CASE
+                     WHEN DATEDIFF(NOW(), inbound_at) <= 30 THEN '0-30天'
+                     WHEN DATEDIFF(NOW(), inbound_at) <= 60 THEN '31-60天'
+                     WHEN DATEDIFF(NOW(), inbound_at) <= 90 THEN '61-90天'
+                     ELSE '90天以上'
+                   END AS bucket,
+                   COUNT(*) AS cnt,
+                   IFNULL(SUM(ref_price), 0) AS refValue
+            FROM book_item WHERE status = 'IN_STOCK'
+            GROUP BY bucket
+            """)
+    List<Map<String, Object>> agingBuckets();
+
+    @Select("""
+            SELECT bi.sorter_id AS sorterId,
+                   IFNULL(u.real_name, CONCAT('用户', bi.sorter_id)) AS sorterName,
+                   DATE_FORMAT(bi.inbound_at, '%Y-%m-%d') AS d,
+                   COUNT(*) AS cnt
+            FROM book_item bi
+            LEFT JOIN sys_user u ON u.id = bi.sorter_id
+            WHERE bi.inbound_at >= #{since} AND bi.sorter_id IS NOT NULL
+            GROUP BY bi.sorter_id, u.real_name, d
+            ORDER BY d DESC, cnt DESC
+            """)
+    List<Map<String, Object>> sorterKpi(@Param("since") LocalDateTime since);
+}

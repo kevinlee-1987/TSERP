@@ -45,4 +45,13 @@ public interface ListingService {
 
     /** 待上架队列：在库但无活跃 AGGR 链接的 ISBN+品相 组合 */
     List<PendingListingVO> pending();
+
+    /**
+     * 滞销降价（PRD 3.4）：对在售 AGGR 链接，按组内最老在库册的库龄匹配降价档
+     * （tiers 需按 ageDays 降序），新价 = 组内最高参考价 × 折扣；
+     * 价格有变则更新本地并调渠道 updatePrice。
+     *
+     * @return 实际调价的链接数
+     */
+    int applyMarkdown(List<com.tserp.pricing.job.MarkdownJob.MarkdownTier> tiers);
 }
