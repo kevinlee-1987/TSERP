@@ -4,6 +4,7 @@ import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
 import com.tserp.catalog.service.BookCatalogService;
+import com.tserp.catalog.service.CopywritingService;
 import com.tserp.common.result.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,6 +30,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminCatalogController {
 
     private final BookCatalogService catalogService;
+    private final CopywritingService copywritingService;
+
+    @Operation(summary = "AI 生成简介草稿", description = "不落库；人工确认后随 save(summaryFromAi=true) 保存并标 source=ai")
+    @PostMapping("/{id}/ai-summary")
+    public Result<String> aiSummary(@PathVariable Long id) {
+        return Result.ok(copywritingService.summaryDraft(id));
+    }
+
+    @Operation(summary = "AI 生成平台差异化标题草稿", description = "孔网重版本品相；拼多多/抖音重卖点")
+    @PostMapping("/{id}/ai-title")
+    public Result<String> aiTitle(@PathVariable Long id,
+                                  @org.springframework.web.bind.annotation.RequestParam String channel) {
+        return Result.ok(copywritingService.channelTitleDraft(id, channel));
+    }
 
     @Operation(summary = "分页查询", description = "keyword 匹配 ISBN(精确)/书名/作者(模糊)")
     @GetMapping("/page")

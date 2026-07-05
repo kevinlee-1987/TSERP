@@ -79,6 +79,9 @@ tserp:
   item-code-prefix: TS
   juhe:
     mock: true                 # 真实聚合数据 key 提供后置 false
+  llm:
+    provider: mock             # mock/claude/qwen; 真实 provider key 走环境变量注入
+    api-key: ${TSERP_LLM_API_KEY:}
   storage:
     local-dir: ./data/files    # 本地存储目录; 云 OSS 凭证提供后切换实现
   image:

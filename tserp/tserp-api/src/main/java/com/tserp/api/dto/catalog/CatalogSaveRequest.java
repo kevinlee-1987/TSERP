@@ -37,4 +37,7 @@ public class CatalogSaveRequest {
     private BigDecimal origPrice;
     private String coverUrl;
     private String summary;
+
+    @Schema(description = "简介是否采用 AI 生成草稿（人工确认后保存，书目标记 source=ai）")
+    private Boolean summaryFromAi = false;
 }

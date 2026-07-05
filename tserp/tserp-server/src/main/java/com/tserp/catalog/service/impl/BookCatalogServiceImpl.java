@@ -107,13 +107,17 @@ public class BookCatalogServiceImpl implements BookCatalogService {
         BookCatalog entity = BeanUtil.copyProperties(req, BookCatalog.class);
         entity.setIsbn13(isbn13);
 
+        // AI 简介草稿经人工确认采用 → source=ai（AC: 标 source=ai）
+        boolean aiSummary = Boolean.TRUE.equals(req.getSummaryFromAi())
+                && entity.getSummary() != null && !entity.getSummary().isBlank();
+
         if (req.getId() == null) {
             BookCatalog exist = catalogMapper.selectOne(
                     Wrappers.<BookCatalog>lambdaQuery().eq(BookCatalog::getIsbn13, isbn13));
             if (exist != null) {
                 throw new BizException(ErrorCode.PARAM_ERROR, "ISBN 已存在: " + isbn13);
             }
-            entity.setSource(CatalogSource.MANUAL.getCode());
+            entity.setSource((aiSummary ? CatalogSource.AI : CatalogSource.MANUAL).getCode());
             entity.setStatus(CatalogStatus.NORMAL.getCode());
             catalogMapper.insert(entity);
         } else {
@@ -125,6 +129,9 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             if (CatalogStatus.PENDING.getCode().equals(exist.getStatus())) {
                 entity.setStatus(CatalogStatus.NORMAL.getCode());
                 entity.setSource(CatalogSource.MANUAL.getCode());
+            }
+            if (aiSummary) {
+                entity.setSource(CatalogSource.AI.getCode());
             }
             catalogMapper.updateById(entity);
         }
