@@ -3,8 +3,10 @@ package com.tserp.catalog.controller;
 import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
+import com.tserp.catalog.dto.IsbnImportReq;
 import com.tserp.catalog.service.BookCatalogService;
 import com.tserp.catalog.service.CopywritingService;
+import com.tserp.catalog.vo.ImportResultVO;
 import com.tserp.common.result.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -73,6 +75,12 @@ public class AdminCatalogController {
     public Result<Void> unblacklist(@PathVariable Long id) {
         catalogService.blacklist(id, false);
         return Result.ok();
+    }
+
+    @Operation(summary = "ISBN 批量导入", description = "分块提交(建议每批≤1000)；归一化+去重建档，灌书目主表供每日爬价")
+    @PostMapping("/import")
+    public Result<ImportResultVO> importIsbns(@RequestBody IsbnImportReq req) {
+        return Result.ok(catalogService.importIsbns(req.getItems()));
     }
 
     @Operation(summary = "待建档队列")

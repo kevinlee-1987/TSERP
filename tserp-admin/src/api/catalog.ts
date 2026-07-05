@@ -64,3 +64,22 @@ export function aiSummary(id: number) {
 export function aiTitle(id: number, channel: string) {
   return request<string>({ url: `/api/admin/catalog/${id}/ai-title`, method: 'post', params: { channel } })
 }
+
+export interface IsbnImportItem {
+  isbn13: string
+  title?: string
+  author?: string
+  publisher?: string
+  pubYear?: number
+}
+
+export interface ImportResult {
+  created: number
+  duplicated: number
+  invalid: number
+}
+
+/** 批量导入一块（建议每块 ≤1000） */
+export function importIsbns(items: IsbnImportItem[]) {
+  return request<ImportResult>({ url: '/api/admin/catalog/import', method: 'post', data: { items } })
+}

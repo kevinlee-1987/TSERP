@@ -4,11 +4,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   aiSummary,
   blacklist,
+  importIsbns,
   pageCatalog,
   saveCatalog,
   unblacklist,
   type CatalogSaveRequest,
   type CatalogVO,
+  type ImportResult,
+  type IsbnImportItem,
 } from '@/api/catalog'
 
 const STATUS: Record<string, { label: string; type?: 'success' | 'warning' | 'danger' | 'info' }> = {
@@ -21,6 +24,7 @@ const SOURCE: Record<string, string> = {
   juhe: '聚合数据',
   manual: '人工',
   ai: 'AI补全',
+  import: '批量导入',
 }
 
 const rows = ref<CatalogVO[]>([])
@@ -92,6 +96,61 @@ async function toggleBlacklist(row: CatalogVO) {
   await load()
 }
 
+// ---- 批量导入 ----
+const importVisible = ref(false)
+const importText = ref('')
+const importing = ref(false)
+const importProgress = ref(0)
+const importResult = ref<ImportResult | null>(null)
+
+function parseItems(text: string): IsbnImportItem[] {
+  const items: IsbnImportItem[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const cols = line.split(/[,\t;]/).map((s) => s.trim())
+    const isbn13 = cols[0].replace(/[-\s]/g, '')
+    if (!isbn13) continue
+    items.push({
+      isbn13,
+      title: cols[1] || undefined,
+      author: cols[2] || undefined,
+      publisher: cols[3] || undefined,
+      pubYear: cols[4] ? Number(cols[4]) || undefined : undefined,
+    })
+  }
+  return items
+}
+
+async function onImportFile(ev: Event) {
+  const file = (ev.target as HTMLInputElement).files?.[0]
+  if (file) importText.value = await file.text()
+}
+
+async function doImport() {
+  const items = parseItems(importText.value)
+  if (!items.length) return ElMessage.warning('没有可导入的 ISBN')
+  importing.value = true
+  importProgress.value = 0
+  importResult.value = null
+  const agg: ImportResult = { created: 0, duplicated: 0, invalid: 0 }
+  const size = 1000
+  try {
+    for (let i = 0; i < items.length; i += size) {
+      const r = await importIsbns(items.slice(i, i + size))
+      agg.created += r.created
+      agg.duplicated += r.duplicated
+      agg.invalid += r.invalid
+      importProgress.value = Math.round((Math.min(i + size, items.length) / items.length) * 100)
+    }
+    importResult.value = agg
+    ElMessage.success(`导入完成：新建 ${agg.created}，重复 ${agg.duplicated}，非法 ${agg.invalid}`)
+    load()
+  } finally {
+    importing.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -103,6 +162,7 @@ onMounted(load)
         <el-option v-for="(item, code) in STATUS" :key="code" :label="item.label" :value="code" />
       </el-select>
       <el-button @click="load">查询</el-button>
+      <el-button type="primary" @click="importVisible = true">批量导入 ISBN</el-button>
     </div>
 
     <el-table v-loading="loading" :data="rows" border>
@@ -165,6 +225,29 @@ onMounted(load)
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="importVisible" title="ISBN 批量导入" width="560px">
+      <p class="import-hint">
+        每行一个 ISBN；也可 CSV 格式：<code>ISBN,书名,作者,出版社,出版年</code>（后面几列可留空）。<br>
+        支持粘贴，或上传 .csv / .txt 文件。导入后每日爬价任务会自动为这些书抓孔网价。
+      </p>
+      <input type="file" accept=".csv,.txt" style="margin-bottom: 8px" @change="onImportFile" />
+      <el-input
+        v-model="importText"
+        type="textarea"
+        :rows="8"
+        placeholder="9787020002207&#10;9787536692930&#10;9787506365437,活着,余华"
+      />
+      <el-progress v-if="importing" :percentage="importProgress" style="margin-top: 10px" />
+      <div v-if="importResult" class="import-hint" style="margin-top: 8px">
+        结果：新建 <b>{{ importResult.created }}</b>，重复 <b>{{ importResult.duplicated }}</b>，非法
+        <b>{{ importResult.invalid }}</b>
+      </div>
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" @click="doImport">开始导入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -187,5 +270,16 @@ onMounted(load)
 .ai-hint {
   color: #e6a23c;
   font-size: 12px;
+}
+.import-hint {
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 8px;
+}
+.import-hint code {
+  background: #f2f3f5;
+  padding: 1px 4px;
+  border-radius: 3px;
 }
 </style>

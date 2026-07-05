@@ -10,7 +10,9 @@ import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
 import com.tserp.api.enums.CatalogSource;
 import com.tserp.api.enums.CatalogStatus;
+import com.tserp.catalog.dto.IsbnImportReq;
 import com.tserp.catalog.entity.BookCatalog;
+import com.tserp.catalog.vo.ImportResultVO;
 import com.tserp.catalog.external.JuheBook;
 import com.tserp.catalog.external.JuheClient;
 import com.tserp.catalog.mapper.BookCatalogMapper;
@@ -21,8 +23,14 @@ import com.tserp.common.util.IsbnUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * @author tserp
@@ -89,11 +97,62 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     }
 
     @Override
-    public java.util.List<String> listAllIsbn() {
+    public List<String> listAllIsbn() {
         return catalogMapper.selectList(Wrappers.<BookCatalog>lambdaQuery()
                         .select(BookCatalog::getIsbn13)
-                        .ne(BookCatalog::getStatus, com.tserp.api.enums.CatalogStatus.BLACKLIST.getCode()))
+                        .ne(BookCatalog::getStatus, CatalogStatus.BLACKLIST.getCode()))
                 .stream().map(BookCatalog::getIsbn13).toList();
+    }
+
+    @Override
+    @Transactional
+    public ImportResultVO importIsbns(List<IsbnImportReq.Item> items) {
+        if (items == null || items.isEmpty()) {
+            return new ImportResultVO(0, 0, 0);
+        }
+        int invalid = 0;
+        int dupInBatch = 0;
+        // 归一化 + 校验 + 批内去重（保序）
+        Map<String, IsbnImportReq.Item> valid = new LinkedHashMap<>();
+        for (IsbnImportReq.Item item : items) {
+            String isbn;
+            try {
+                isbn = IsbnUtil.normalize(item.getIsbn13());
+            } catch (Exception e) {
+                invalid++;
+                continue;
+            }
+            if (valid.putIfAbsent(isbn, item) != null) {
+                dupInBatch++;
+            }
+        }
+        if (valid.isEmpty()) {
+            return new ImportResultVO(0, dupInBatch, invalid);
+        }
+        // 一次查出库中已存在的，避免逐条 selectCount
+        Set<String> existing = catalogMapper.selectList(Wrappers.<BookCatalog>lambdaQuery()
+                        .in(BookCatalog::getIsbn13, valid.keySet()))
+                .stream().map(BookCatalog::getIsbn13).collect(Collectors.toSet());
+        int created = 0;
+        for (Map.Entry<String, IsbnImportReq.Item> e : valid.entrySet()) {
+            if (existing.contains(e.getKey())) {
+                continue;
+            }
+            IsbnImportReq.Item item = e.getValue();
+            BookCatalog c = new BookCatalog();
+            c.setIsbn13(e.getKey());
+            c.setTitle(CharSequenceUtil.isNotBlank(item.getTitle()) ? item.getTitle() : "待补全");
+            c.setAuthor(item.getAuthor());
+            c.setPublisher(item.getPublisher());
+            c.setPubYear(item.getPubYear());
+            c.setSource(CatalogSource.IMPORT.getCode());
+            c.setStatus(CatalogStatus.NORMAL.getCode());
+            catalogMapper.insert(c);
+            created++;
+        }
+        int duplicated = (valid.size() - created) + dupInBatch;
+        log.info("ISBN 批量导入: 提交 {}, 新建 {}, 重复 {}, 非法 {}", items.size(), created, duplicated, invalid);
+        return new ImportResultVO(created, duplicated, invalid);
     }
 
     @Override

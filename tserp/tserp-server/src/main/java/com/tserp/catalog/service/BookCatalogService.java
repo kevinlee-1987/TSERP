@@ -3,7 +3,9 @@ package com.tserp.catalog.service;
 import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
+import com.tserp.catalog.dto.IsbnImportReq;
 import com.tserp.catalog.entity.BookCatalog;
+import com.tserp.catalog.vo.ImportResultVO;
 
 import java.util.List;
 import java.util.Optional;
@@ -39,4 +41,10 @@ public interface BookCatalogService {
 
     /** 全部已建档 ISBN（排除黑名单）——供每日价格预抓覆盖全书目 */
     List<String> listAllIsbn();
+
+    /**
+     * ISBN 批量导入建档（灌书目主表供每日爬价）：归一化+校验，库中/批内已存在跳过，
+     * 缺书名占位「待补全」，source=import；元数据后续经 Juhe/AI/扫码补全。
+     */
+    ImportResultVO importIsbns(List<IsbnImportReq.Item> items);
 }
