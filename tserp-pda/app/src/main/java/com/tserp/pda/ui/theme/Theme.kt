@@ -1,10 +1,13 @@
 package com.tserp.pda.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +37,13 @@ fun TserpPdaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composab
     MaterialTheme(
         colorScheme = DarkColors,
         typography = PdaTypography,
-        content = content,
-    )
+    ) {
+        // 不透明背景铺满：MaterialTheme 本身不绘制背景，缺 Surface 会导致键盘弹出时
+        // 居中内容位移残留成重影（真机可见）。Surface 逐帧清屏并上色。
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            content = content,
+        )
+    }
 }
