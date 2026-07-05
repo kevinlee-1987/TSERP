@@ -47,7 +47,7 @@
 - [x] 细粒度按钮权限：`StpInterfaceImpl.getPermissionList` 经 `RolePermissions` 注册表返回权限码（ADMIN 通配 `*`）+ 前端 `v-perm` 指令。※ 各角色权限矩阵标 `TODO(BIZ)` 待确认
 - [x] 采购收书前端页：`views/purchase/index.vue`（收书批次创建/结批 + 供应商 CRUD），路由从 Placeholder 切真实页
 - [x] 工作台 dashboard 数字卡片接真实统计接口（今日入库/待上架/待发货/异常单）：`AdminDashboardController` + `DashboardService` 经 BookItem/Order Service 计数
-- [ ] 高价书 RARE 提醒进消息中心（PRD 3.6；当前仅 PDA 横幅+震动）
+- [x] 高价书 RARE 提醒进消息中心（PRD 3.6）：ScanService 判 RARE 时经 `MessageService.publishDeduped` 写 WARN 消息（按 ISBN+24h 去重），PDA 横幅保留
 - [x] 库存聚合视图内存分组 → SQL GROUP BY：`BookItemMapper.aggregatePage/aggregateGroupCount/locationDist` 分页聚合，仅本页取库位分布
 - [x] 报表销售额依赖 orders.paid_at 兜底口径：`ReportMapper.dailySales` 改 `COALESCE(paid_at, created_at)`，缺付款时间按建单日计
 - [x] 前端构建 chunk >500KB 告警：report 页 echarts 改按需引入（1.13MB→555KB）+ vite manualChunks 拆 element-plus/vue/vendor。※ element-plus 全量按需化（unplugin）为更深一步优化，未做
