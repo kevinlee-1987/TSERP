@@ -83,3 +83,19 @@ export interface ImportResult {
 export function importIsbns(items: IsbnImportItem[]) {
   return request<ImportResult>({ url: '/api/admin/catalog/import', method: 'post', data: { items } })
 }
+
+/** 服务端大文件导入：上传清单/dump 文件，服务端流式建档（几百万级） */
+export function importIsbnFile(file: File, onProgress?: (pct: number) => void) {
+  const form = new FormData()
+  form.append('file', file)
+  return request<ImportResult>({
+    url: '/api/admin/catalog/import-file',
+    method: 'post',
+    data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 0,
+    onUploadProgress: (e) => {
+      if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100))
+    },
+  })
+}

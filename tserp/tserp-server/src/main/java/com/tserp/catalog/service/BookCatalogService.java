@@ -47,4 +47,10 @@ public interface BookCatalogService {
      * 缺书名占位「待补全」，source=import；元数据后续经 Juhe/AI/扫码补全。
      */
     ImportResultVO importIsbns(List<IsbnImportReq.Item> items);
+
+    /**
+     * 服务端大文件流式导入：逐行正则抽 ISBN-13(校验位)，分批去重批量插入，不撑内存。
+     * 适配几百万级清单/原始 dump。占位「待补全」，source=import。
+     */
+    ImportResultVO importIsbnStream(java.io.InputStream in);
 }

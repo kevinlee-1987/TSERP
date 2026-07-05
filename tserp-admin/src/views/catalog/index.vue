@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   aiSummary,
   blacklist,
+  importIsbnFile,
   importIsbns,
   pageCatalog,
   saveCatalog,
@@ -122,9 +123,26 @@ function parseItems(text: string): IsbnImportItem[] {
   return items
 }
 
-async function onImportFile(ev: Event) {
-  const file = (ev.target as HTMLInputElement).files?.[0]
-  if (file) importText.value = await file.text()
+const serverFile = ref<File | null>(null)
+const uploadPct = ref(0)
+
+function onServerFile(ev: Event) {
+  serverFile.value = (ev.target as HTMLInputElement).files?.[0] ?? null
+}
+
+async function doServerImport() {
+  if (!serverFile.value) return ElMessage.warning('请先选择文件')
+  importing.value = true
+  uploadPct.value = 0
+  importResult.value = null
+  try {
+    importResult.value = await importIsbnFile(serverFile.value, (p) => (uploadPct.value = p))
+    const r = importResult.value
+    ElMessage.success(`导入完成：新建 ${r.created}，重复 ${r.duplicated}，非法 ${r.invalid}`)
+    load()
+  } finally {
+    importing.value = false
+  }
 }
 
 async function doImport() {
@@ -226,26 +244,50 @@ onMounted(load)
       </template>
     </el-drawer>
 
-    <el-dialog v-model="importVisible" title="ISBN 批量导入" width="560px">
-      <p class="import-hint">
-        每行一个 ISBN；也可 CSV 格式：<code>ISBN,书名,作者,出版社,出版年</code>（后面几列可留空）。<br>
-        支持粘贴，或上传 .csv / .txt 文件。导入后每日爬价任务会自动为这些书抓孔网价。
-      </p>
-      <input type="file" accept=".csv,.txt" style="margin-bottom: 8px" @change="onImportFile" />
-      <el-input
-        v-model="importText"
-        type="textarea"
-        :rows="8"
-        placeholder="9787020002207&#10;9787536692930&#10;9787506365437,活着,余华"
-      />
-      <el-progress v-if="importing" :percentage="importProgress" style="margin-top: 10px" />
+    <el-dialog v-model="importVisible" title="ISBN 批量导入" width="600px">
+      <el-tabs>
+        <el-tab-pane label="大文件（服务端）">
+          <p class="import-hint">
+            上传清单/dump 文件（.txt / .csv），服务端流式抽 ISBN-13 建档，应对几百万级。<br>
+            原始超大 dump（如 Open Library）请先用 <code>tools/extract-isbn.py</code> 本地抽取成 ISBN 清单再上传。
+          </p>
+          <input type="file" accept=".csv,.txt" @change="onServerFile" />
+          <el-progress
+            v-if="importing && uploadPct < 100"
+            :percentage="uploadPct"
+            style="margin-top: 10px"
+          />
+          <p v-else-if="importing" class="import-hint" style="margin-top: 8px">
+            上传完成，服务端处理中…（大文件请耐心等待）
+          </p>
+          <div style="margin-top: 12px">
+            <el-button type="primary" :loading="importing" @click="doServerImport">上传并导入</el-button>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="少量粘贴">
+          <p class="import-hint">
+            每行一个 ISBN；或 CSV：<code>ISBN,书名,作者,出版社,出版年</code>。适合几千条以内。
+          </p>
+          <el-input
+            v-model="importText"
+            type="textarea"
+            :rows="8"
+            placeholder="9787020002207&#10;9787536692930&#10;9787506365437,活着,余华"
+          />
+          <el-progress v-if="importing" :percentage="importProgress" style="margin-top: 10px" />
+          <div style="margin-top: 12px">
+            <el-button type="primary" :loading="importing" @click="doImport">粘贴导入</el-button>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+
       <div v-if="importResult" class="import-hint" style="margin-top: 8px">
         结果：新建 <b>{{ importResult.created }}</b>，重复 <b>{{ importResult.duplicated }}</b>，非法
         <b>{{ importResult.invalid }}</b>
       </div>
       <template #footer>
         <el-button @click="importVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="importing" @click="doImport">开始导入</el-button>
       </template>
     </el-dialog>
   </div>

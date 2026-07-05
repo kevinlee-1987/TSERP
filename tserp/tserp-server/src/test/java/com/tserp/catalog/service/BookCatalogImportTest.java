@@ -17,6 +17,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,5 +96,34 @@ class BookCatalogImportTest {
         assertEquals(1, r.getDuplicated());
         assertEquals(0, r.getInvalid());
         verify(catalogMapper, times(1)).insert(any(BookCatalog.class));
+    }
+
+    @Test
+    @DisplayName("大文件流式导入: 正则抽取(含连字符)/校验位过滤/库中+批内去重/批量插入")
+    void importStreamExtractsAndBatchInserts() {
+        // 库中已有红楼梦
+        when(catalogMapper.selectList(any())).thenReturn(List.of(existing("9787020002207")));
+
+        String content = String.join("\n",
+                "红楼梦 9787020002207 平装",          // 库中重复
+                "978-7-5366-9293-0 三体",             // 连字符 → 9787536692930 新建
+                "ISBN: 9787506365437 活着",           // 新建
+                "坏校验位 9787020002208",             // 978 开头但校验位错 → 非法
+                "重复 9787506365437",                 // 批内重复
+                "纯乱码 12345 abc");                  // 非 ISBN → 忽略(不计非法)
+        ByteArrayInputStream in = new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
+
+        ImportResultVO r = service().importIsbnStream(in);
+
+        assertEquals(2, r.getCreated());      // 三体 + 活着
+        assertEquals(2, r.getDuplicated());   // 红楼梦(库中) + 活着(批内)
+        assertEquals(1, r.getInvalid());      // 9787020002208 校验位错
+
+        ArgumentCaptor<List<BookCatalog>> captor = ArgumentCaptor.forClass(List.class);
+        verify(catalogMapper).insertBatch(captor.capture());
+        List<BookCatalog> inserted = captor.getValue();
+        assertEquals(2, inserted.size());
+        assertEquals(CatalogSource.IMPORT.getCode(), inserted.get(0).getSource());
+        assertEquals("待补全", inserted.get(0).getTitle());
     }
 }

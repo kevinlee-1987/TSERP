@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,6 +82,14 @@ public class AdminCatalogController {
     @PostMapping("/import")
     public Result<ImportResultVO> importIsbns(@RequestBody IsbnImportReq req) {
         return Result.ok(catalogService.importIsbns(req.getItems()));
+    }
+
+    @Operation(summary = "服务端大文件导入 ISBN", description = "上传清单/dump 文件(.txt/.csv)，服务端流式抽 ISBN-13 建档，应对几百万级")
+    @PostMapping(value = "/import-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<ImportResultVO> importFile(
+            @org.springframework.web.bind.annotation.RequestParam("file")
+            org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        return Result.ok(catalogService.importIsbnStream(file.getInputStream()));
     }
 
     @Operation(summary = "待建档队列")

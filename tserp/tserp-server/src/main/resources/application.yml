@@ -6,8 +6,8 @@ spring:
     name: tserp-server
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 100MB
+      max-file-size: 500MB       # ISBN 大文件导入(清单可几百MB；原始 dump 请先本地抽取再上传)
+      max-request-size: 500MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TSERP_DB_HOST:localhost}:${TSERP_DB_PORT:3306}/${TSERP_DB_NAME:tserp}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8&rewriteBatchedStatements=true

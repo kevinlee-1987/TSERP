@@ -25,11 +25,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -153,6 +162,79 @@ public class BookCatalogServiceImpl implements BookCatalogService {
         int duplicated = (valid.size() - created) + dupInBatch;
         log.info("ISBN 批量导入: 提交 {}, 新建 {}, 重复 {}, 非法 {}", items.size(), created, duplicated, invalid);
         return new ImportResultVO(created, duplicated, invalid);
+    }
+
+    /** 978/979 后 10 位(允许连字符/空格) */
+    private static final Pattern ISBN_CANDIDATE = Pattern.compile("97[89][\\d\\- ]{10,16}");
+    private static final int IMPORT_BATCH = 1000;
+
+    @Override
+    public ImportResultVO importIsbnStream(InputStream in) {
+        int created = 0;
+        int duplicated = 0;
+        int invalid = 0;
+        List<BookCatalog> buffer = new ArrayList<>(IMPORT_BATCH);
+        Set<String> bufSet = new HashSet<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                Matcher m = ISBN_CANDIDATE.matcher(line);
+                while (m.find()) {
+                    String digits = m.group().replaceAll("\\D", "");
+                    if (digits.length() < 13) {
+                        continue;
+                    }
+                    String isbn = digits.substring(0, 13);
+                    if (!IsbnUtil.isValidIsbn13(isbn)) {
+                        invalid++;
+                        continue;
+                    }
+                    if (!bufSet.add(isbn)) {
+                        duplicated++;   // 同批内重复
+                        continue;
+                    }
+                    buffer.add(placeholderCatalog(isbn));
+                    if (buffer.size() >= IMPORT_BATCH) {
+                        int[] r = flushImportBatch(buffer, bufSet);
+                        created += r[0];
+                        duplicated += r[1];
+                        buffer.clear();
+                        bufSet.clear();
+                    }
+                }
+            }
+            if (!buffer.isEmpty()) {
+                int[] r = flushImportBatch(buffer, bufSet);
+                created += r[0];
+                duplicated += r[1];
+            }
+        } catch (IOException e) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "读取导入文件失败: " + e.getMessage());
+        }
+        log.info("ISBN 大文件导入: 新建 {}, 重复 {}, 非法 {}", created, duplicated, invalid);
+        return new ImportResultVO(created, duplicated, invalid);
+    }
+
+    /** 批量落库：查已存在→只插新的。返回 [created, duplicatedInDb] */
+    private int[] flushImportBatch(List<BookCatalog> buffer, Set<String> bufSet) {
+        Set<String> existing = catalogMapper.selectList(Wrappers.<BookCatalog>lambdaQuery()
+                        .in(BookCatalog::getIsbn13, bufSet))
+                .stream().map(BookCatalog::getIsbn13).collect(Collectors.toSet());
+        List<BookCatalog> toInsert = existing.isEmpty() ? buffer
+                : buffer.stream().filter(c -> !existing.contains(c.getIsbn13())).toList();
+        if (!toInsert.isEmpty()) {
+            catalogMapper.insertBatch(toInsert);
+        }
+        return new int[]{toInsert.size(), buffer.size() - toInsert.size()};
+    }
+
+    private BookCatalog placeholderCatalog(String isbn13) {
+        BookCatalog c = new BookCatalog();
+        c.setIsbn13(isbn13);
+        c.setTitle("待补全");
+        c.setSource(CatalogSource.IMPORT.getCode());
+        c.setStatus(CatalogStatus.NORMAL.getCode());
+        return c;
     }
 
     @Override
