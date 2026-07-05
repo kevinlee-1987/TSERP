@@ -1,15 +1,11 @@
 package com.tserp.pda.ui.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -18,13 +14,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tserp.pda.data.session.SessionStore
 import com.tserp.pda.scanner.ScannerManager
 import com.tserp.pda.scanner.ScannerPreset
+import com.tserp.pda.ui.components.PdaScaffold
+import com.tserp.pda.ui.components.SectionCard
+import com.tserp.pda.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,35 +55,40 @@ fun SettingsScreen(
 ) {
     val selected by viewModel.preset.collectAsState()
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-            }
-            Text("扫描头设置", style = MaterialTheme.typography.titleLarge)
-        }
-        ScannerPreset.entries.forEach { preset ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(selected = selected == preset, onClick = { viewModel.selectPreset(preset) })
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = selected == preset, onClick = { viewModel.selectPreset(preset) })
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(preset.label, style = MaterialTheme.typography.bodyLarge)
-                    preset.broadcastAction?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    }
-                }
+    PdaScaffold(title = "扫描头设置", onBack = onBack) {
+        SectionCard(title = "扫描头预设") {
+            ScannerPreset.entries.forEach { preset ->
+                Row(preset, selected, onSelect = { viewModel.selectPreset(preset) })
             }
         }
+        Spacer(Modifier.height(Spacing.lg))
         Text(
             "键盘模拟在任何预设下都同时生效（USB 扫码枪即插即用）",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = 16.dp),
         )
+    }
+}
+
+@Composable
+private fun Row(
+    preset: ScannerPreset,
+    selected: ScannerPreset,
+    onSelect: () -> Unit,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected == preset, onClick = onSelect)
+            .padding(vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected == preset, onClick = onSelect)
+        Column(Modifier.padding(start = Spacing.sm)) {
+            Text(preset.label, style = MaterialTheme.typography.bodyLarge)
+            preset.broadcastAction?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            }
+        }
     }
 }
