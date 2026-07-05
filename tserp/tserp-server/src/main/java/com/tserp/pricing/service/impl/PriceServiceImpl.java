@@ -14,10 +14,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -106,6 +109,39 @@ public class PriceServiceImpl implements PriceService {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    public void ingest(String isbn13, List<BigDecimal> prices, Integer onSaleCount) {
+        List<BigDecimal> sorted = prices == null ? List.of()
+                : prices.stream().filter(Objects::nonNull).sorted().toList();
+        if (sorted.isEmpty()) {
+            log.info("爬虫回填空价格 isbn={}, 跳过", isbn13);
+            return;
+        }
+        PriceInfo info = PriceInfo.builder()
+                .isbn13(isbn13)
+                .minPrice(sorted.get(0))
+                .medianPrice(median(sorted))
+                .maxPrice(sorted.get(sorted.size() - 1))
+                .onSaleCount(onSaleCount != null ? onSaleCount : sorted.size())
+                .source("kongfz")
+                .capturedAt(LocalDateTime.now())
+                .build();
+        saveSnapshot(info);
+        cache(info);
+        log.info("爬虫回填 isbn={} min={} median={} max={} 在售={}",
+                isbn13, info.getMinPrice(), info.getMedianPrice(), info.getMaxPrice(), info.getOnSaleCount());
+    }
+
+    /** 中位价：偶数个取中间两数均值，保留2位 */
+    private static BigDecimal median(List<BigDecimal> sorted) {
+        int n = sorted.size();
+        if (n % 2 == 1) {
+            return sorted.get(n / 2);
+        }
+        return sorted.get(n / 2 - 1).add(sorted.get(n / 2))
+                .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
     }
 
     private void saveSnapshot(PriceInfo info) {

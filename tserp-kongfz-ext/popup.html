@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 320px; font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 0; padding: 12px; font-size: 13px; color: #1a2332; }
+  h3 { margin: 0 0 10px; font-size: 15px; }
+  label { display: block; margin: 8px 0 3px; color: #55617a; font-size: 12px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #ccd3e0; border-radius: 6px; font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .btns { display: flex; gap: 8px; margin-top: 12px; }
+  button { flex: 1; padding: 8px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .primary { background: #2f6fb0; color: #fff; }
+  .ghost { background: #eef1f6; color: #1a2332; }
+  .danger { background: #f3e0e0; color: #b3261e; }
+  .status { margin-top: 10px; font-size: 12px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .on { background: #2e9e5b; } .off { background: #b0b7c3; }
+  #log { margin-top: 8px; max-height: 160px; overflow: auto; background: #f7f9fc; border: 1px solid #e6ebf3; border-radius: 6px; padding: 6px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+  .hint { color: #8a93a6; font-size: 11px; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h3>TSERP 孔网抓价</h3>
+
+  <label>后端地址</label>
+  <input id="baseUrl" placeholder="http://192.168.31.10:8080">
+  <label>共享密钥 (X-Spider-Secret)</label>
+  <input id="secret" placeholder="mock-spider-secret">
+  <div class="row">
+    <div>
+      <label>每批个数</label>
+      <input id="batch" type="number" min="1" max="20">
+    </div>
+    <div>
+      <label>间隔(ms，≥2000)</label>
+      <input id="delayMs" type="number" min="2000" step="500">
+    </div>
+  </div>
+  <button class="ghost" id="save" style="margin-top:10px">保存配置</button>
+
+  <div class="btns">
+    <button class="primary" id="toggle">开始</button>
+    <button class="ghost" id="once">抓一批</button>
+  </div>
+
+  <div class="status">
+    <span class="dot off" id="dot"></span><span id="statusText">已停止</span>
+    <button class="danger" id="clear" style="float:right; flex:none; padding:3px 8px">清日志</button>
+  </div>
+  <div id="log"></div>
+  <div class="hint">低频限速、仅查需定价的 ISBN；请遵守孔网使用条款。</div>
+
+<script src="popup.js"></script>
+</body>
+</html>

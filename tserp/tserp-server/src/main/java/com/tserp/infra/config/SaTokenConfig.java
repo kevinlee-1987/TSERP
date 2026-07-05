@@ -21,7 +21,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/api/admin/auth/login",
                         "/api/pda/auth/login",
-                        "/api/open/callback/**"
+                        "/api/open/callback/**",
+                        "/api/open/spider/**"
                 );
     }
 }

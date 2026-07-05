@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -158,5 +159,45 @@ class PriceServiceTest {
 
         assertTrue(priceService.refresh(ISBN).isEmpty());
         verify(provider, never()).fetch(any());
+    }
+
+    @Test
+    @DisplayName("ingest 奇数条: min/max/中位正确, onSaleCount 空则用条数, 落快照+缓存, source=kongfz")
+    void ingestOddComputesDistribution() {
+        priceService.ingest(ISBN, List.of(
+                new BigDecimal("39.00"), new BigDecimal("230.00"), new BigDecimal("110.00"),
+                new BigDecimal("150.00"), new BigDecimal("27.00")), null);
+
+        ArgumentCaptor<PriceSnapshot> captor = ArgumentCaptor.forClass(PriceSnapshot.class);
+        verify(snapshotMapper).insert(captor.capture());
+        PriceSnapshot s = captor.getValue();
+        assertEquals(0, s.getMinPrice().compareTo(new BigDecimal("27.00")));
+        assertEquals(0, s.getMaxPrice().compareTo(new BigDecimal("230.00")));
+        assertEquals(0, s.getMedianPrice().compareTo(new BigDecimal("110.00")));
+        assertEquals(5, s.getOnSaleCount());
+        assertEquals("kongfz", s.getSource());
+        verify(valueOps).set(eq("tserp:price:info:" + ISBN), anyString(), any(java.time.Duration.class));
+    }
+
+    @Test
+    @DisplayName("ingest 偶数条: 中位=中间两数均值; onSaleCount 显式传入优先")
+    void ingestEvenMedianAndExplicitCount() {
+        priceService.ingest(ISBN, List.of(
+                new BigDecimal("110.00"), new BigDecimal("27.00"),
+                new BigDecimal("150.00"), new BigDecimal("39.00")), 88);
+
+        ArgumentCaptor<PriceSnapshot> captor = ArgumentCaptor.forClass(PriceSnapshot.class);
+        verify(snapshotMapper).insert(captor.capture());
+        PriceSnapshot s = captor.getValue();
+        // 排序 [27,39,110,150] 中位=(39+110)/2=74.50
+        assertEquals(0, s.getMedianPrice().compareTo(new BigDecimal("74.50")));
+        assertEquals(88, s.getOnSaleCount());
+    }
+
+    @Test
+    @DisplayName("ingest 空价格 → 不落快照")
+    void ingestEmptySkips() {
+        priceService.ingest(ISBN, List.of(), null);
+        verify(snapshotMapper, never()).insert(any(PriceSnapshot.class));
     }
 }

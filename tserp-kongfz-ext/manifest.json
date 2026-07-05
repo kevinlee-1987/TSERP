@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "TSERP 孔网抓价",
+  "version": "1.0.0",
+  "description": "从孔夫子旧书网抓取在售价格分布，回填 TSERP 价格快照（T1.2b）。低频限速、只查需定价的 ISBN。",
+  "permissions": ["storage", "alarms", "scripting", "tabs"],
+  "host_permissions": [
+    "https://search.kongfz.com/*",
+    "http://*/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TSERP 孔网抓价"
+  }
+}

@@ -5,6 +5,7 @@ import com.tserp.pricing.service.PriceService;
 import com.tserp.wms.service.StockQueryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,12 +27,20 @@ public class PriceRefreshJob {
     private final PriceService priceService;
     private final StockQueryService stockQueryService;
 
+    /** 外部爬虫插件(T1.2b)启用时，队列改由插件经 /api/open/spider/next 消费，进程内 Mock 消费停用 */
+    @Value("${tserp.price-source.crawler.enabled:false}")
+    private boolean crawlerEnabled;
+
     /**
      * 队列消费者。fixedDelay 控制消费节奏（Mock 阶段 500ms/条；
      * 真实第三方按次计费时由 provider.available() 的额度控制兜底）。
      */
     @Scheduled(fixedDelayString = "${tserp.price-source.consume-interval-ms:500}")
     public void consumeQueue() {
+        if (crawlerEnabled) {
+            // 队列交由浏览器插件消费，进程内不再拉取
+            return;
+        }
         String isbn = fetchQueue.poll();
         if (isbn == null) {
             return;
