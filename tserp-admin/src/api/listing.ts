@@ -70,3 +70,28 @@ export function pageListings(params: {
 export function mockCalls(limit = 100) {
   return request<MockCall[]>({ url: '/api/admin/listing/mock-calls', method: 'get', params: { limit } })
 }
+
+// ---- 图片流水线 ----
+
+export function uploadImages(listingId: number, files: File[]) {
+  const form = new FormData()
+  form.append('listingId', String(listingId))
+  files.forEach((f) => form.append('files', f))
+  // FormData 由 axios 自动设置 multipart 边界，勿手动指定 Content-Type
+  return request<{ key: string; url: string }[]>({
+    url: '/api/admin/image/upload',
+    method: 'post',
+    data: form,
+  })
+}
+
+export function processImages(listingId: number, imageKeys: string[]) {
+  return request<string>({ url: '/api/admin/image/process', method: 'post', data: { listingId, imageKeys } })
+}
+
+export function imageTaskStatus(taskId: string) {
+  return request<{ status: string; processedUrls?: string[]; error?: string }>({
+    url: `/api/admin/image/task/${taskId}`,
+    method: 'get',
+  })
+}

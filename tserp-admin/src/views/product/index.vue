@@ -2,11 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  imageTaskStatus,
   listPending,
   mockCalls,
   offShelf,
   pageListings,
+  processImages,
   publish,
+  uploadImages,
   type ListingVO,
   type MockCall,
   type PendingListing,
@@ -123,6 +126,55 @@ async function handleOffShelf(row: ListingVO) {
   await offShelf(row.id)
   ElMessage.success('已下架')
   await loadListings()
+}
+
+// ---- 图片流水线（前后对比）----
+const imageDialog = ref(false)
+const imageTarget = ref<ListingVO | null>(null)
+const originals = ref<{ key: string; url: string }[]>([])
+const processed = ref<string[]>([])
+const imageBusy = ref(false)
+let pollTimer: number | undefined
+
+function openImages(row: ListingVO) {
+  imageTarget.value = row
+  originals.value = []
+  processed.value = []
+  imageDialog.value = true
+}
+
+async function onFilesPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (!input.files?.length || !imageTarget.value) return
+  imageBusy.value = true
+  try {
+    originals.value = await uploadImages(imageTarget.value.id, Array.from(input.files))
+    processed.value = []
+    ElMessage.success(`已上传 ${originals.value.length} 张原图`)
+  } finally {
+    imageBusy.value = false
+    input.value = ''
+  }
+}
+
+async function doProcess() {
+  if (!imageTarget.value || !originals.value.length) return
+  imageBusy.value = true
+  const taskId = await processImages(imageTarget.value.id, originals.value.map((o) => o.key))
+  pollTimer = window.setInterval(async () => {
+    const task = await imageTaskStatus(taskId)
+    if (task.status === 'DONE') {
+      window.clearInterval(pollTimer)
+      processed.value = task.processedUrls ?? []
+      imageBusy.value = false
+      ElMessage.success('处理完成，规格图已回写链接')
+      await loadListings()
+    } else if (task.status === 'FAILED') {
+      window.clearInterval(pollTimer)
+      imageBusy.value = false
+      ElMessage.error(task.error ?? '处理失败')
+    }
+  }, 800)
 }
 
 // ---- 补货记录（Mock 留痕）----
@@ -267,8 +319,9 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column prop="channelItemId" label="平台商品ID" width="200" show-overflow-tooltip />
         <el-table-column prop="syncedAt" label="同步时间" width="170" />
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" width="130">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openImages(row)">图片</el-button>
             <el-button
               v-if="row.status === 'ON_SALE' || row.status === 'SOLD_OUT'"
               link
@@ -308,6 +361,32 @@ onMounted(async () => {
       </el-table>
     </el-tab-pane>
   </el-tabs>
+
+  <el-dialog v-model="imageDialog" :title="`图片处理 · ${imageTarget?.title ?? ''}`" width="720px">
+    <div class="img-toolbar">
+      <label class="upload-btn">
+        <input type="file" accept="image/*" multiple hidden @change="onFilesPicked" />
+        <el-button :loading="imageBusy" tag="span">选择原图（可多选）</el-button>
+      </label>
+      <el-button type="primary" :disabled="!originals.length" :loading="imageBusy" @click="doProcess">
+        AI 处理（白底 800×800）
+      </el-button>
+    </div>
+    <el-row :gutter="16">
+      <el-col :span="12">
+        <p class="img-col-title">处理前（原图 {{ originals.length }}）</p>
+        <div class="img-grid">
+          <img v-for="o in originals" :key="o.key" :src="o.url" class="img-cell" />
+        </div>
+      </el-col>
+      <el-col :span="12">
+        <p class="img-col-title">处理后（渠道规格 {{ processed.length }}）</p>
+        <div class="img-grid">
+          <img v-for="url in processed" :key="url" :src="url" class="img-cell" />
+        </div>
+      </el-col>
+    </el-row>
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -337,5 +416,28 @@ onMounted(async () => {
 }
 .mb {
   margin-bottom: 12px;
+}
+.img-toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.img-col-title {
+  font-size: 13px;
+  color: #909399;
+  margin-bottom: 8px;
+}
+.img-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.img-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background: #fafafa;
 }
 </style>

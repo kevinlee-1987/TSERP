@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: tserp-server
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 100MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TSERP_DB_HOST:localhost}:${TSERP_DB_PORT:3306}/${TSERP_DB_NAME:tserp}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8&rewriteBatchedStatements=true
@@ -75,6 +79,11 @@ tserp:
   item-code-prefix: TS
   juhe:
     mock: true                 # 真实聚合数据 key 提供后置 false
+  storage:
+    local-dir: ./data/files    # 本地存储目录; 云 OSS 凭证提供后切换实现
+  image:
+    main-size: 800             # 渠道主图边长
+    consume-interval-ms: 500
   price-source:
     third-party:
       mock: true               # 第三方价格 API 选型后置 false

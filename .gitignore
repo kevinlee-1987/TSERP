@@ -28,6 +28,9 @@ tserp-pda/**/build/
 *.apk
 *.aab
 
+### 本地存储数据 ###
+data/
+
 ### 本地配置（含密钥，禁止提交） ###
 *.local.yml
 *.local.yaml
