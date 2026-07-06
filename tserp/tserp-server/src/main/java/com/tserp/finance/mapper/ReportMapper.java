@@ -111,4 +111,18 @@ public interface ReportMapper {
             ORDER BY d DESC, cnt DESC
             """)
     List<Map<String, Object>> sorterKpi(@Param("since") LocalDateTime since);
+
+    /** 进货估值-供应商维度：批次数/册数/孔网估值(Σ ref_price)/成本(Σ批次成本，子查询避免逐册重复计) */
+    @Select("""
+            SELECT s.id AS supplierId, s.name AS supplierName,
+                   (SELECT COUNT(*) FROM purchase_batch pb WHERE pb.supplier_id = s.id) AS batchCount,
+                   (SELECT IFNULL(SUM(pb.total_cost), 0) FROM purchase_batch pb WHERE pb.supplier_id = s.id) AS totalCost,
+                   (SELECT COUNT(*) FROM book_item bi JOIN purchase_batch pb2 ON pb2.id = bi.purchase_batch_id
+                      WHERE pb2.supplier_id = s.id AND bi.status != 'SCRAP') AS itemCount,
+                   (SELECT IFNULL(SUM(bi.ref_price), 0) FROM book_item bi JOIN purchase_batch pb3 ON pb3.id = bi.purchase_batch_id
+                      WHERE pb3.supplier_id = s.id AND bi.status != 'SCRAP') AS estValue
+            FROM supplier s
+            ORDER BY estValue DESC
+            """)
+    List<Map<String, Object>> purchaseValueBySupplier();
 }

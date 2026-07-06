@@ -46,3 +46,17 @@ export function reportAging() {
 export function reportSorterKpi(days = 7) {
   return request<SorterKpiRow[]>({ url: '/api/admin/report/sorter-kpi', method: 'get', params: { days } })
 }
+
+export interface PurchaseValueRow {
+  supplierId: number
+  supplierName?: string
+  batchCount: number
+  itemCount: number
+  estValue: number
+  totalCost: number
+  gross: number
+}
+
+export function reportPurchaseValue() {
+  return request<PurchaseValueRow[]>({ url: '/api/admin/report/purchase-value', method: 'get' })
+}

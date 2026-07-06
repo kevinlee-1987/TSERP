@@ -62,6 +62,24 @@ public final class ReportVOs {
 
     @Data
     @Builder
+    @Schema(description = "进货估值行（供应商维度）")
+    public static class PurchaseValueRow {
+        private Long supplierId;
+        private String supplierName;
+        @Schema(description = "批次数")
+        private Long batchCount;
+        @Schema(description = "入库册数")
+        private Long itemCount;
+        @Schema(description = "孔网估值 = Σ ref_price")
+        private BigDecimal estValue;
+        @Schema(description = "总成本(付供应商)")
+        private BigDecimal totalCost;
+        @Schema(description = "毛估 = 估值 − 成本")
+        private BigDecimal gross;
+    }
+
+    @Data
+    @Builder
     @Schema(description = "分拣人效行")
     public static class SorterKpiRow {
         private Long sorterId;

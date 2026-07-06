@@ -21,8 +21,10 @@ import {
   reportAging,
   reportDaily,
   reportProfit,
+  reportPurchaseValue,
   reportSorterKpi,
   type ProfitRow,
+  type PurchaseValueRow,
   type SorterKpiRow,
 } from '@/api/report'
 import { CHANNEL } from '@/utils/enums'
@@ -46,6 +48,7 @@ const profitRef = ref<HTMLDivElement>()
 const agingRef = ref<HTMLDivElement>()
 const profitRows = ref<ProfitRow[]>([])
 const kpiRows = ref<SorterKpiRow[]>([])
+const purchaseRows = ref<PurchaseValueRow[]>([])
 const charts: EChartsType[] = []
 
 function mount(el: HTMLDivElement | undefined, option: EcOption) {
@@ -60,14 +63,16 @@ function channelLabel(code: string) {
 }
 
 onMounted(async () => {
-  const [daily, profit, aging, kpi] = await Promise.all([
+  const [daily, profit, aging, kpi, purchase] = await Promise.all([
     reportDaily(30),
     reportProfit('channel'),
     reportAging(),
     reportSorterKpi(7),
+    reportPurchaseValue(),
   ])
   profitRows.value = profit
   kpiRows.value = kpi
+  purchaseRows.value = purchase
 
   mount(dailyRef.value, {
     title: { text: '近30天 入库/出库/销售额', textStyle: { fontSize: 14 } },
@@ -165,6 +170,35 @@ onBeforeUnmount(() => charts.forEach((c) => c.dispose()))
             <el-table-column prop="bookCost" label="书成本" width="90" />
             <el-table-column prop="shipCost" label="快递包材" width="90" />
             <el-table-column prop="profit" label="利润" />
+          </el-table>
+        </el-card>
+      </el-col>
+    </el-row>
+    <el-row :gutter="16" class="mt">
+      <el-col :span="24">
+        <el-card shadow="never">
+          <template #header>进货估值（供应商维度 · 孔网参考价 vs 成本）</template>
+          <el-table :data="purchaseRows" size="small" border>
+            <el-table-column label="供应商" min-width="140">
+              <template #default="{ row }">{{ row.supplierName || '(未指定)' }}</template>
+            </el-table-column>
+            <el-table-column prop="batchCount" label="批次数" width="90" align="right" />
+            <el-table-column prop="itemCount" label="册数" width="90" align="right" />
+            <el-table-column label="孔网估值" width="130" align="right">
+              <template #default="{ row }">
+                <span style="color: #67c23a; font-weight: 600">¥{{ Number(row.estValue ?? 0).toFixed(2) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="成本" width="120" align="right">
+              <template #default="{ row }">¥{{ Number(row.totalCost ?? 0).toFixed(2) }}</template>
+            </el-table-column>
+            <el-table-column label="毛估(估值-成本)" width="140" align="right">
+              <template #default="{ row }">
+                <span :style="{ color: (row.gross ?? 0) >= 0 ? '#67c23a' : '#f56c6c', fontWeight: 600 }">
+                  {{ (row.gross ?? 0) >= 0 ? '+' : '' }}¥{{ Number(row.gross ?? 0).toFixed(2) }}
+                </span>
+              </template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-col>
