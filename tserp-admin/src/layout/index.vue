@@ -34,6 +34,44 @@ const menuRoutes = computed(() =>
   (vueRouter.getRoutes().find((r) => r.path === '/')?.children ?? []).filter((r) => r.meta?.title),
 )
 
+/** 低频配置收进子菜单：meta.group 相同的归到同一子菜单 */
+const GROUPS: Record<string, { title: string; icon: string }> = {
+  settings: { title: '系统设置', icon: 'Setting' },
+}
+
+interface MenuLeaf {
+  path: string
+  title?: string
+  icon?: string
+}
+type MenuNode =
+  | ({ kind: 'item' } & MenuLeaf)
+  | { kind: 'group'; key: string; title: string; icon: string; children: MenuLeaf[] }
+
+const menuTree = computed<MenuNode[]>(() => {
+  const nodes: MenuNode[] = []
+  const groupPos: Record<string, number> = {}
+  for (const r of menuRoutes.value) {
+    const g = r.meta?.group as string | undefined
+    const leaf: MenuLeaf = {
+      path: r.path,
+      title: r.meta?.title as string | undefined,
+      icon: r.meta?.icon as string | undefined,
+    }
+    if (g && GROUPS[g]) {
+      if (groupPos[g] === undefined) {
+        groupPos[g] = nodes.length
+        nodes.push({ kind: 'group', key: g, title: GROUPS[g].title, icon: GROUPS[g].icon, children: [leaf] })
+      } else {
+        ;(nodes[groupPos[g]] as { kind: 'group'; children: MenuLeaf[] }).children.push(leaf)
+      }
+    } else {
+      nodes.push({ kind: 'item', ...leaf })
+    }
+  }
+  return nodes
+})
+
 function iconOf(name?: unknown) {
   return name ? (Icons as Record<string, unknown>)[name as string] : undefined
 }
@@ -51,12 +89,22 @@ async function handleLogout() {
     <el-aside width="200px" class="aside">
       <div class="logo">TSERP 图书 ERP</div>
       <el-menu :default-active="route.path" router background-color="#001529" text-color="#a6adb4" active-text-color="#fff">
-        <el-menu-item v-for="item in menuRoutes" :key="item.path" :index="'/' + item.path">
-          <el-icon v-if="item.meta?.icon">
-            <component :is="iconOf(item.meta.icon)" />
-          </el-icon>
-          <span>{{ item.meta?.title }}</span>
-        </el-menu-item>
+        <template v-for="node in menuTree" :key="node.kind === 'group' ? node.key : node.path">
+          <el-sub-menu v-if="node.kind === 'group'" :index="node.key">
+            <template #title>
+              <el-icon><component :is="iconOf(node.icon)" /></el-icon>
+              <span>{{ node.title }}</span>
+            </template>
+            <el-menu-item v-for="c in node.children" :key="c.path" :index="'/' + c.path">
+              <el-icon v-if="c.icon"><component :is="iconOf(c.icon)" /></el-icon>
+              <span>{{ c.title }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-else :index="'/' + node.path">
+            <el-icon v-if="node.icon"><component :is="iconOf(node.icon)" /></el-icon>
+            <span>{{ node.title }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
     </el-aside>
     <el-container>

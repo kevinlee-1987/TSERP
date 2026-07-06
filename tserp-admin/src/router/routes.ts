@@ -22,41 +22,12 @@ export const asyncRoutes: RouteRecordRaw[] = [
     component: Layout,
     redirect: '/dashboard',
     children: [
+      // —— 高频操作，按业务流程排列（一级） ——
       {
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '工作台', icon: 'Odometer' },
-      },
-      {
-        path: 'catalog',
-        name: 'Catalog',
-        component: () => import('@/views/catalog/index.vue'),
-        meta: { title: '书目中心', icon: 'Collection' },
-      },
-      {
-        path: 'pricing',
-        name: 'Pricing',
-        component: () => import('@/views/pricing/index.vue'),
-        meta: { title: '定价规则', icon: 'PriceTag' },
-      },
-      {
-        path: 'product',
-        name: 'Product',
-        component: () => import('@/views/product/index.vue'),
-        meta: { title: '商品上架', icon: 'Goods' },
-      },
-      {
-        path: 'order',
-        name: 'Order',
-        component: () => import('@/views/order/index.vue'),
-        meta: { title: '订单管理', icon: 'List' },
-      },
-      {
-        path: 'stock',
-        name: 'Stock',
-        component: () => import('@/views/stock/index.vue'),
-        meta: { title: '库存库位', icon: 'Box' },
       },
       {
         path: 'purchase',
@@ -71,16 +42,47 @@ export const asyncRoutes: RouteRecordRaw[] = [
         meta: { title: '收书台账', icon: 'Tickets' },
       },
       {
+        path: 'catalog',
+        name: 'Catalog',
+        component: () => import('@/views/catalog/index.vue'),
+        meta: { title: '书目中心', icon: 'Collection' },
+      },
+      {
+        path: 'product',
+        name: 'Product',
+        component: () => import('@/views/product/index.vue'),
+        meta: { title: '商品上架', icon: 'Goods' },
+      },
+      {
+        path: 'stock',
+        name: 'Stock',
+        component: () => import('@/views/stock/index.vue'),
+        meta: { title: '库存库位', icon: 'Box' },
+      },
+      {
+        path: 'order',
+        name: 'Order',
+        component: () => import('@/views/order/index.vue'),
+        meta: { title: '订单管理', icon: 'List' },
+      },
+      {
         path: 'report',
         name: 'Report',
         component: () => import('@/views/report/index.vue'),
         meta: { title: '报表中心', icon: 'TrendCharts' },
       },
+      // —— 低频配置，收进「系统设置」子菜单（meta.group=settings） ——
+      {
+        path: 'pricing',
+        name: 'Pricing',
+        component: () => import('@/views/pricing/index.vue'),
+        meta: { title: '定价规则', icon: 'PriceTag', group: 'settings' },
+      },
       {
         path: 'system',
         name: 'System',
         component: () => import('@/views/system/index.vue'),
-        meta: { title: '系统管理', icon: 'Setting', roles: ['ADMIN'] },
+        meta: { title: '系统管理', icon: 'Setting', roles: ['ADMIN'], group: 'settings' },
       },
     ],
   },
