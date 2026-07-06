@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import {
@@ -23,11 +23,15 @@ import {
   reportProfit,
   reportPurchaseValue,
   reportSorterKpi,
+  type AgingRow,
+  type DailyRow,
   type ProfitRow,
   type PurchaseValueRow,
   type SorterKpiRow,
 } from '@/api/report'
 import { CHANNEL } from '@/utils/enums'
+import { useThemeStore } from '@/stores/theme'
+import { ensureEchartsThemes, echartsThemeName } from '@/utils/echartsTheme'
 
 // 按需注册：仅本页用到的图表/组件/渲染器，避免全量引入 echarts（~1.2MB）
 echarts.use([BarChart, LineChart, PieChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, CanvasRenderer])
@@ -50,10 +54,14 @@ const profitRows = ref<ProfitRow[]>([])
 const kpiRows = ref<SorterKpiRow[]>([])
 const purchaseRows = ref<PurchaseValueRow[]>([])
 const charts: EChartsType[] = []
+const dailyData = ref<DailyRow[]>([])
+const agingData = ref<AgingRow[]>([])
+const themeStore = useThemeStore()
+ensureEchartsThemes()
 
 function mount(el: HTMLDivElement | undefined, option: EcOption) {
   if (!el) return
-  const chart = echarts.init(el)
+  const chart = echarts.init(el, echartsThemeName(themeStore.isDark))
   chart.setOption(option)
   charts.push(chart)
 }
@@ -62,7 +70,7 @@ function channelLabel(code: string) {
   return CHANNEL[code]?.label ?? code
 }
 
-onMounted(async () => {
+async function loadAndRender() {
   const [daily, profit, aging, kpi, purchase] = await Promise.all([
     reportDaily(30),
     reportProfit('channel'),
@@ -73,7 +81,18 @@ onMounted(async () => {
   profitRows.value = profit
   kpiRows.value = kpi
   purchaseRows.value = purchase
+  dailyData.value = daily
+  agingData.value = aging
+  renderCharts()
+}
 
+/** 按当前主题重建全部图表（主题切换时复用） */
+function renderCharts() {
+  charts.forEach((c) => c.dispose())
+  charts.length = 0
+  const daily = dailyData.value
+  const profit = profitRows.value
+  const aging = agingData.value
   mount(dailyRef.value, {
     title: { text: '近30天 入库/出库/销售额', textStyle: { fontSize: 14 } },
     tooltip: { trigger: 'axis' },
@@ -132,8 +151,10 @@ onMounted(async () => {
       { name: '参考价值', type: 'line', yAxisIndex: 1, data: aging.map((a) => a.refValue) },
     ],
   })
-})
+}
 
+onMounted(loadAndRender)
+watch(() => themeStore.isDark, renderCharts)
 onBeforeUnmount(() => charts.forEach((c) => c.dispose()))
 </script>
 

@@ -1,0 +1,134 @@
+/* ============================================================
+ * TSERP 商业 ERP 主题令牌层（覆盖 Element Plus CSS 变量 + 自定义应用令牌）
+ * 浅色 :root / 暗色 html.dark（配合 element-plus dark/css-vars.css）
+ * 原则：中性底 + 单一专业蓝强调；off-white/off-black 保层次；WCAG AA 对比。
+ * ============================================================ */
+
+:root {
+  /* —— 强调色：沉稳企业蓝（比 EP 默认更收敛，非 AI 紫）—— */
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #6692f1;
+  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-7: #bed0f9;
+  --el-color-primary-light-8: #d3dffb;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #1e4fbc;
+
+  /* —— 中性文本 / 背景 / 边框（off-white 底，不用纯白页）—— */
+  --el-text-color-primary: #1f2329;
+  --el-text-color-regular: #4b5563;
+  --el-text-color-secondary: #6b7280;
+  --el-text-color-placeholder: #9ca3af;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f5f7fa;
+  --el-bg-color-overlay: #ffffff;
+  --el-border-color: #e5e7eb;
+  --el-border-color-light: #eef0f3;
+  --el-border-color-lighter: #f2f4f7;
+  --el-fill-color-light: #f6f8fa;
+  --el-fill-color-lighter: #f9fafb;
+  --el-fill-color-blank: #ffffff;
+
+  /* —— 圆角统一 6px（商业感，非圆润非直角）—— */
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+
+  /* —— 柔和带色阴影（非纯黑）—— */
+  --el-box-shadow-light: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --el-box-shadow: 0 4px 12px rgb(16 24 40 / 0.08);
+
+  /* —— 自定义应用令牌：侧栏 / 顶栏（浅色=洁净浅侧栏）—— */
+  --app-sidebar-bg: #ffffff;
+  --app-sidebar-border: #eef0f3;
+  --app-sidebar-text: #4b5563;
+  --app-sidebar-text-active: var(--el-color-primary);
+  --app-sidebar-active-bg: #eef4ff;
+  --app-sidebar-group-title: #9199a5;
+  --app-sidebar-logo: #1f2329;
+  --app-header-bg: #ffffff;
+  --app-header-border: #eef0f3;
+  --app-brand: var(--el-color-primary);
+}
+
+html.dark {
+  /* EP 的 dark/css-vars.css 已给中性色，这里只微调强调色 + 应用令牌 */
+  --el-color-primary: #4f83f0;
+  --el-color-primary-light-3: #3a63b8;
+  --el-color-primary-light-5: #2f4d8a;
+  --el-color-primary-light-7: #263a63;
+  --el-color-primary-light-8: #21304f;
+  --el-color-primary-light-9: #1b2740;
+  --el-color-primary-dark-2: #6b98f3;
+
+  --el-bg-color-page: #0e1116;
+  --el-bg-color: #161b22;
+  --el-bg-color-overlay: #1a212b;
+  --el-border-color: #2a323d;
+  --el-border-color-light: #232a33;
+  --el-fill-color-light: #1a212b;
+
+  --app-sidebar-bg: #131820;
+  --app-sidebar-border: #232a33;
+  --app-sidebar-text: #9aa4b2;
+  --app-sidebar-text-active: #ffffff;
+  --app-sidebar-active-bg: #1d2a44;
+  --app-sidebar-group-title: #6b7683;
+  --app-sidebar-logo: #e6e9ee;
+  --app-header-bg: #161b22;
+  --app-header-border: #232a33;
+  --app-brand: #4f83f0;
+}
+
+/* —— 全局排印：专业无衬线栈（中英混排）+ ERP 密度 —— */
+html {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', 'Noto Sans SC', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+body {
+  margin: 0;
+  background: var(--el-bg-color-page);
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* 表格 / 金额数字用等宽数位，列对齐更专业 */
+.el-table,
+.el-statistic__number,
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* —— 组件微调：更克制的卡片、表头、滚动条 —— */
+.el-card {
+  border-color: var(--el-border-color-light);
+  box-shadow: var(--el-box-shadow-light) !important;
+}
+.el-table th.el-table__cell {
+  background: var(--el-fill-color-lighter);
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+.el-table {
+  --el-table-border-color: var(--el-border-color-light);
+  --el-table-header-bg-color: var(--el-fill-color-lighter);
+}
+
+/* 细腻滚动条（暗色可见） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--el-border-color);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--el-text-color-placeholder);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

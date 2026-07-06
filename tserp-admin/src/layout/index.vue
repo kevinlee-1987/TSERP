@@ -5,11 +5,13 @@ import { ElMessageBox } from 'element-plus'
 import * as Icons from '@element-plus/icons-vue'
 import router, { resetRouterAdded } from '@/router'
 import { useUserStore } from '@/stores/user'
+import { useThemeStore } from '@/stores/theme'
 import { unreadCount } from '@/api/system'
 
 const route = useRoute()
 const vueRouter = useRouter()
 const userStore = useUserStore()
+const themeStore = useThemeStore()
 
 // 消息中心未读角标（60s 轮询；非 ADMIN 无系统管理权限则静默失败）
 const unread = ref(0)
@@ -88,7 +90,7 @@ async function handleLogout() {
   <el-container class="layout">
     <el-aside width="200px" class="aside">
       <div class="logo">TSERP 图书 ERP</div>
-      <el-menu :default-active="route.path" router background-color="#001529" text-color="#a6adb4" active-text-color="#fff">
+      <el-menu :default-active="route.path" router class="side-menu">
         <template v-for="node in menuTree" :key="node.kind === 'group' ? node.key : node.path">
           <el-sub-menu v-if="node.kind === 'group'" :index="node.key">
             <template #title>
@@ -110,6 +112,11 @@ async function handleLogout() {
     <el-container>
       <el-header class="header">
         <span class="page-title">{{ route.meta?.title }}</span>
+        <el-tooltip :content="themeStore.isDark ? '切换浅色' : '切换暗色'" placement="bottom">
+          <el-icon :size="18" class="theme-toggle" @click="themeStore.toggle()">
+            <component :is="themeStore.isDark ? Icons.Sunny : Icons.Moon" />
+          </el-icon>
+        </el-tooltip>
         <el-badge :value="unread" :hidden="unread === 0" class="bell" @click="vueRouter.push('/system')">
           <el-icon :size="18" class="bell-icon"><component :is="Icons.Bell" /></el-icon>
         </el-badge>
@@ -137,37 +144,68 @@ async function handleLogout() {
   height: 100%;
 }
 .aside {
-  background: #001529;
+  background: var(--app-sidebar-bg);
+  border-right: 1px solid var(--app-sidebar-border);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 .logo {
   height: 56px;
   line-height: 56px;
   text-align: center;
-  color: #fff;
-  font-weight: 600;
+  color: var(--app-sidebar-logo);
+  font-weight: 700;
   font-size: 16px;
+  letter-spacing: 0.4px;
+  border-bottom: 1px solid var(--app-sidebar-border);
 }
-.aside :deep(.el-menu) {
+/* 令牌驱动的侧边菜单配色，圆角胶囊选中态（商业感） */
+.side-menu {
   border-right: none;
+  padding: 8px;
+  --el-menu-bg-color: var(--app-sidebar-bg);
+  --el-menu-text-color: var(--app-sidebar-text);
+  --el-menu-hover-bg-color: var(--app-sidebar-active-bg);
+  --el-menu-active-color: var(--app-sidebar-text-active);
+}
+.side-menu :deep(.el-menu-item),
+.side-menu :deep(.el-sub-menu__title) {
+  height: 44px;
+  line-height: 44px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+}
+.side-menu :deep(.el-menu-item.is-active) {
+  background: var(--app-sidebar-active-bg);
+  font-weight: 600;
 }
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #e4e7ed;
-  background: #fff;
+  gap: 4px;
+  border-bottom: 1px solid var(--app-header-border);
+  background: var(--app-header-bg);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 .page-title {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   flex: 1;
+  color: var(--el-text-color-primary);
+}
+.theme-toggle {
+  cursor: pointer;
+  color: var(--el-text-color-regular);
+  margin-right: 16px;
+}
+.theme-toggle:hover {
+  color: var(--el-color-primary);
 }
 .bell {
   margin-right: 20px;
   cursor: pointer;
 }
 .bell-icon {
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 .user {
   cursor: pointer;
@@ -175,8 +213,10 @@ async function handleLogout() {
   align-items: center;
   gap: 4px;
   outline: none;
+  color: var(--el-text-color-primary);
 }
 .main {
-  background: #f5f7fa;
+  background: var(--el-bg-color-page);
+  transition: background-color 0.2s ease;
 }
 </style>
