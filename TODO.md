@@ -46,6 +46,19 @@
 
 放弃理由：在「只当 ISBN 源」范围下边际价值薄——孔网每日爬价已是「在流通」过滤器，且我们反正爬孔网；多抓鱼独有价值(回收价/售价)被排除在范围外。成本(11天+登录会话+封号/ToS 风险)不划算。
 
+## A4. 收书现场评估（离线）+ 收书台账（已设计，待开工）
+
+> 决定（2026-07-06）：**离线查 + 复用 PDA app + 要台账**。核心引擎 `PricingEngine`（BUY/REJECT/RARE/MANUAL + buyPrice）**已存在**，本 feature = 把评估搬到「买书之前」，只评估不入库 + 现场离线 + 留台账。依赖孔网价爬到位（A2）。
+
+- [x] **后端全套（2026-07-06，实测通过）**：新 `com.tserp.acquisition` 模块 + Flyway V5 `acquisition_scan` 表。
+      - `GET /api/pda/acquisition/index?since=<epochMs>&limit=` 离线索引增量（每 isbn 最新快照 join 书目+在库数，游标分页，since=0 全量）；
+      - `GET /api/pda/acquisition/rules` 下发定价规则（复用 `PricingRuleService.list()`，PDA 按此+现场品相本地算 收/不收/建议价）；
+      - `POST /api/pda/acquisition/log` 台账批量上传（每条 requestId 唯一 `INSERT IGNORE` 幂等，收/不收都记，buyerId 取登录态）；
+      - `GET /api/admin/acquisition/ledger` 台账分页（join 书名+收书员）。单测 2/2 过，Knife4j 可见。
+- [ ] **PDA「收书」模式（待做）**：扫 ISBN→本地 Room 查→大字 🟢收/🔴不收/🟡人工 + 建议收购价 + 孔网价/在售数 + 库存提醒。**不建 book_item、不动库存**。需：①按 PricingEngine 移植判定公式到 Kotlin；②Room 本地索引表 + 增量拉 `/index`；③离线队列批量传 `/log`；④Web 端台账查询页(admin/acquisition/ledger)。
+- [ ] **每晚刷新触发**：`/index` 依赖快照更新，天然随爬价推进变全；PDA 建议每日增量拉、每周全量拉。
+- [ ] **TODO(BIZ)**：① `PricingRule` 数值(收购系数/保底/品相系数/RARE阈值)=「有没有价值」政策本身(现全局默认 buyFactor0.3/保底3)；② 「实际收购价」字段已建，PDA 录入交互待定；③ 防重复囤「在库同书数」已进 index（best-effort，同步时快照）。
+
 ## B. 等平台 key 的任务（Mock 框架已就位，实现类即插即换）
 
 - [ ] **T5.1 PddAdapter + tserp-pdd-proxy**：拼多多自用型应用；敏感解密仅在拼多多云 proxy（主库不落明文收件人，mTLS）
