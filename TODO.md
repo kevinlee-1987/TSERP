@@ -60,7 +60,8 @@
       - Room v2 新增 `acq_index`(离线索引)+`acq_rule`(规则缓存) + Migration 1→2；`AcquisitionRepository.sync()` 按 `capturedAtMillis` 游标增量拉 `/index`+`/rules`；
       - 收书屏:扫 ISBN→本地查→建议横幅(绿收/红不收/金RARE/灰人工)+震动 + 选品相实时重算 + 实际价可改 + 库存重复囤提醒 + 收/不收记录经离线队列传 `/log`(复用 OfflineQueue，网络恢复自动上传)；
       - 首页磁贴「收书」+ 导航路由已接。后端 `AcquisitionIndexRow` 加 `capturedAtMillis`(UNIX_TIMESTAMP)供端上游标。
-      - 剩:Web 端台账查询页(admin/acquisition/ledger)；真机/模拟器实跑验收。
+- [x] **Web 端收书台账页（2026-07-06）**：`views/acquisition` + `api/acquisition.ts`，分页表格(按 ISBN/决定过滤)，路由「收书台账」接 `/api/admin/acquisition/ledger`。vue-tsc 通过。
+- [x] **模拟器真机验收（2026-07-06，tserp_pda）**：全链路实跑通过——同步书库 0→7、扫码本地查「三体」、公式算价(九品12.9/全新15.48)、收→离线队列→wifi重连自动上传→后端台账入账(设备 sdk_gphone64_x86_64，requestId 幂等)。（注：冷启动旧 token 过期会 401，重登即恢复，非 bug）
 - [ ] **每晚刷新触发**：`/index` 依赖快照更新，天然随爬价推进变全；PDA 建议每日增量拉、每周全量拉。
 - [ ] **TODO(BIZ)**：① `PricingRule` 数值(收购系数/保底/品相系数/RARE阈值)=「有没有价值」政策本身(现全局默认 buyFactor0.3/保底3)；② 「实际收购价」字段已建，PDA 录入交互待定；③ 防重复囤「在库同书数」已进 index（best-effort，同步时快照）。
 
