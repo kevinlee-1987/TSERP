@@ -21,6 +21,8 @@ export interface PurchaseBatch {
   status: string
   receivedAt?: string
   createdAt: string
+  itemCount?: number
+  estValue?: number
 }
 
 export interface BatchCreateReq {

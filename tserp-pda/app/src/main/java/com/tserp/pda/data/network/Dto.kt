@@ -175,3 +175,25 @@ data class AcqScanItem(
 )
 
 data class AcqLogReq(val items: List<AcqScanItem>)
+
+// ---- 采购批次（分拣归集：供应商/批次估值） ----
+
+data class SupplierVO(
+    val id: Long,
+    val name: String?,
+)
+
+data class PurchaseBatchVO(
+    val id: Long,
+    val batchNo: String?,
+    val supplierId: Long?,
+    val supplierName: String?,
+    val actualQty: Int?,
+    val status: String?,
+)
+
+data class BatchCreateReq(
+    val supplierId: Long,
+    val totalWeight: Double? = null,
+    val totalCost: Double? = null,
+)

@@ -90,6 +90,18 @@ function supplierName(id?: number) {
   return suppliers.value.find((s) => s.id === id)?.name
 }
 
+/** 毛估 = 孔网估值 − 总成本 */
+function grossValue(row: PurchaseBatch) {
+  return Number(row.estValue ?? 0) - Number(row.totalCost ?? 0)
+}
+function grossText(row: PurchaseBatch) {
+  const g = grossValue(row)
+  return `${g >= 0 ? '+' : ''}¥${g.toFixed(2)}`
+}
+function grossColor(row: PurchaseBatch) {
+  return grossValue(row) >= 0 ? '#67c23a' : '#f56c6c'
+}
+
 onMounted(async () => {
   await Promise.all([loadSuppliers(), loadBatches()])
 })
@@ -115,6 +127,17 @@ onMounted(async () => {
         <el-table-column prop="actualQty" label="实收册" width="90" />
         <el-table-column prop="totalCost" label="总成本" width="110" />
         <el-table-column prop="unitCost" label="单册成本" width="100" />
+        <el-table-column label="孔网估值" width="120" align="right">
+          <template #default="{ row }">
+            <span class="est">¥{{ Number(row.estValue ?? 0).toFixed(2) }}</span>
+            <div class="muted">{{ row.itemCount ?? 0 }} 册</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="毛估(估值-成本)" width="130" align="right">
+          <template #default="{ row }">
+            <span :style="{ color: grossColor(row), fontWeight: 600 }">{{ grossText(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="BATCH_STATUS[row.status]?.type" size="small">
@@ -207,5 +230,10 @@ onMounted(async () => {
 }
 .muted {
   color: #909399;
+  font-size: 12px;
+}
+.est {
+  color: #67c23a;
+  font-weight: 600;
 }
 </style>

@@ -3,6 +3,9 @@ package com.tserp.pda.ui.sorting
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +18,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.tserp.pda.data.network.PurchaseBatchVO
+import com.tserp.pda.data.network.SupplierVO
 import com.tserp.pda.ui.components.PdaScaffold
 import com.tserp.pda.ui.components.ScanPrompt
 import com.tserp.pda.ui.components.SectionCard
@@ -56,6 +69,10 @@ fun SortingScreen(
     val error by viewModel.error.collectAsState()
     val vibrateSignal by viewModel.vibrate.collectAsState()
     val pendingCount by viewModel.pendingCount.collectAsState()
+    val batch by viewModel.batch.collectAsState()
+    val openBatches by viewModel.openBatches.collectAsState()
+    val suppliers by viewModel.suppliers.collectAsState()
+    var showBatchDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(vibrateSignal) {
@@ -84,6 +101,12 @@ fun SortingScreen(
             }
         },
     ) {
+        BatchBar(batch) {
+            viewModel.loadBatchOptions()
+            showBatchDialog = true
+        }
+        Spacer(Modifier.height(Spacing.sm))
+
         when (val s = state) {
             is SortingState.Idle -> IdlePane(lastResult, error)
             is SortingState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -99,6 +122,90 @@ fun SortingScreen(
             )
         }
     }
+
+    if (showBatchDialog) {
+        BatchPickerDialog(
+            openBatches = openBatches,
+            suppliers = suppliers,
+            onSelect = { viewModel.selectBatch(it); showBatchDialog = false },
+            onCreate = { viewModel.createBatch(it); showBatchDialog = false },
+            onClear = { viewModel.selectBatch(null); showBatchDialog = false },
+            onDismiss = { showBatchDialog = false },
+        )
+    }
+}
+
+/** 分拣顶部批次归集条：显示当前批次/供应商，点击选或建批次 */
+@Composable
+private fun BatchBar(batch: PurchaseBatchVO?, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    batch?.let { "批次 ${it.batchNo}" } ?: "未选批次",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (batch != null) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.outline,
+                )
+                Text(
+                    batch?.let { "${it.supplierName ?: "-"} · 已收 ${it.actualQty ?: 0} 册" }
+                        ?: "点此选/建批次归集（不选则不归批）",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            Text("切换", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun BatchPickerDialog(
+    openBatches: List<PurchaseBatchVO>,
+    suppliers: List<SupplierVO>,
+    onSelect: (PurchaseBatchVO) -> Unit,
+    onCreate: (Long) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择归集批次") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("在开批次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+                if (openBatches.isEmpty()) {
+                    Text("暂无在开批次", color = MaterialTheme.colorScheme.outline)
+                }
+                openBatches.forEach { b ->
+                    TextButton(onClick = { onSelect(b) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "${b.batchNo} · ${b.supplierName ?: "-"} · 已收${b.actualQty ?: 0}",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
+                Text("新建批次（选供应商）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+                if (suppliers.isEmpty()) {
+                    Text("暂无供应商，请先在 Web 后台维护", color = MaterialTheme.colorScheme.outline)
+                }
+                suppliers.forEach { s ->
+                    TextButton(onClick = { onCreate(s.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("＋ ${s.name ?: "-"}", modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClear) { Text("不归批") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable

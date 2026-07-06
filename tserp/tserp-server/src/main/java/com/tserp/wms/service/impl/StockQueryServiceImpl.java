@@ -80,4 +80,12 @@ public class StockQueryServiceImpl implements StockQueryService {
         update.setCostAllocated(cost);
         bookItemMapper.update(update, Wrappers.<BookItem>lambdaQuery().in(BookItem::getId, itemIds));
     }
+
+    @Override
+    public List<com.tserp.api.dto.purchase.BatchValueStat> aggregateByBatch(java.util.Collection<Long> batchIds) {
+        if (batchIds == null || batchIds.isEmpty()) {
+            return List.of();
+        }
+        return bookItemMapper.aggregateValueByBatch(batchIds);
+    }
 }

@@ -65,4 +65,15 @@ interface ApiService {
 
     @GET("/api/pda/acquisition/rules")
     suspend fun acquisitionRules(): ApiResult<List<PricingRuleVO>>
+
+    // ---- 采购批次（分拣归集） ----
+
+    @GET("/api/pda/purchase/suppliers")
+    suspend fun suppliers(): ApiResult<List<SupplierVO>>
+
+    @GET("/api/pda/purchase/open-batches")
+    suspend fun openBatches(): ApiResult<List<PurchaseBatchVO>>
+
+    @POST("/api/pda/purchase/batch")
+    suspend fun createBatch(@Body req: BatchCreateReq): ApiResult<PurchaseBatchVO>
 }

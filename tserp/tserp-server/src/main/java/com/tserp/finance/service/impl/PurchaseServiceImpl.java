@@ -98,9 +98,17 @@ public class PurchaseServiceImpl implements PurchaseService {
                         .orderByDesc(PurchaseBatch::getId));
         Map<Long, String> supplierNames = supplierMapper.selectList(null).stream()
                 .collect(Collectors.toMap(Supplier::getId, Supplier::getName));
-        return new PageVO<>(
-                page.getRecords().stream().map(b -> toVO(b, supplierNames)).toList(),
-                page.getTotal(), page.getCurrent(), page.getSize());
+        List<PurchaseBatchVO> vos = page.getRecords().stream().map(b -> toVO(b, supplierNames)).toList();
+        // 批次孔网估值聚合：Σ ref_price + 册数
+        Map<Long, com.tserp.api.dto.purchase.BatchValueStat> stats = stockQueryService
+                .aggregateByBatch(vos.stream().map(PurchaseBatchVO::getId).toList()).stream()
+                .collect(Collectors.toMap(com.tserp.api.dto.purchase.BatchValueStat::getBatchId, s -> s));
+        vos.forEach(v -> {
+            com.tserp.api.dto.purchase.BatchValueStat s = stats.get(v.getId());
+            v.setItemCount(s == null ? 0 : s.getItemCount());
+            v.setEstValue(s == null ? java.math.BigDecimal.ZERO : s.getEstValue());
+        });
+        return new PageVO<>(vos, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     @Override

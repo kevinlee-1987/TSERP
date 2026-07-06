@@ -30,4 +30,9 @@ public class PurchaseBatchVO {
     private String status;
     private LocalDateTime receivedAt;
     private LocalDateTime createdAt;
+
+    @Schema(description = "已入库册数(book_item 计数)")
+    private Integer itemCount;
+    @Schema(description = "孔网参考估值 = Σ ref_price(中位×品相系数)")
+    private BigDecimal estValue;
 }

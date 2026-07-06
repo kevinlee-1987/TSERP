@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.tserp.pda.data.inbound.CodePool
 import com.tserp.pda.data.inbound.InboundRepository
 import com.tserp.pda.data.network.BizException
+import com.tserp.pda.data.network.PurchaseBatchVO
 import com.tserp.pda.data.network.ScanVO
+import com.tserp.pda.data.network.SupplierVO
 import com.tserp.pda.data.offline.OfflineQueue
+import com.tserp.pda.data.purchase.PurchaseRepository
 import com.tserp.pda.printer.PrinterManager
 import com.tserp.pda.scanner.ScannerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,10 +44,21 @@ sealed class SortingState {
 class SortingViewModel @Inject constructor(
     private val scannerManager: ScannerManager,
     private val repository: InboundRepository,
+    private val purchaseRepository: PurchaseRepository,
     private val printer: PrinterManager,
     private val codePool: CodePool,
     offlineQueue: OfflineQueue,
 ) : ViewModel() {
+
+    /** 当前归集批次（null=不归批，离线盲收也用 null） */
+    private val _batch = MutableStateFlow<PurchaseBatchVO?>(null)
+    val batch: StateFlow<PurchaseBatchVO?> = _batch
+
+    /** 批次选择弹窗数据 */
+    private val _openBatches = MutableStateFlow<List<PurchaseBatchVO>>(emptyList())
+    val openBatches: StateFlow<List<PurchaseBatchVO>> = _openBatches
+    private val _suppliers = MutableStateFlow<List<SupplierVO>>(emptyList())
+    val suppliers: StateFlow<List<SupplierVO>> = _suppliers
 
     private val _state = MutableStateFlow<SortingState>(SortingState.Idle)
     val state: StateFlow<SortingState> = _state
@@ -121,7 +135,7 @@ class SortingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 when (val outcome =
-                    repository.inbound(current.isbn13, grade, current.defects.toList(), null)) {
+                    repository.inbound(current.isbn13, grade, current.defects.toList(), _batch.value?.id)) {
                     is InboundRepository.InboundOutcome.Online -> {
                         outcome.vo.printPayload?.let(printer::print)
                         _lastResult.value = "${outcome.vo.itemCode} 已打印"
@@ -142,6 +156,33 @@ class SortingViewModel @Inject constructor(
 
     fun cancel() {
         _state.value = SortingState.Idle
+    }
+
+    // ---- 采购批次归集 ----
+
+    /** 打开批次弹窗时拉在开批次 + 供应商 */
+    fun loadBatchOptions() {
+        viewModelScope.launch {
+            _openBatches.value = runCatching { purchaseRepository.openBatches() }.getOrDefault(emptyList())
+            _suppliers.value = runCatching { purchaseRepository.suppliers() }.getOrDefault(emptyList())
+        }
+    }
+
+    fun selectBatch(b: PurchaseBatchVO?) {
+        _batch.value = b
+    }
+
+    /** 现场新建批次并选中 */
+    fun createBatch(supplierId: Long) {
+        viewModelScope.launch {
+            val created = runCatching { purchaseRepository.createBatch(supplierId) }.getOrNull()
+            if (created != null) {
+                _batch.value = created
+                _openBatches.value = listOf(created) + _openBatches.value
+            } else {
+                _error.value = "新建批次失败（需联网）"
+            }
+        }
     }
 
     /** 离线盲收本地简版标签（服务端 CPCL 拿不到时用） */

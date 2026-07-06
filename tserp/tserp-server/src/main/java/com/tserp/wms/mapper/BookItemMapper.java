@@ -1,10 +1,12 @@
 package com.tserp.wms.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.tserp.api.dto.purchase.BatchValueStat;
 import com.tserp.wms.entity.BookItem;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -61,4 +63,20 @@ public interface BookItemMapper extends BaseMapper<BookItem> {
             </script>
             """)
     List<Map<String, Object>> locationDist(@Param("isbns") List<String> isbns);
+
+    /**
+     * 批次孔网估值聚合：按 purchase_batch_id 汇总册数与 Σ ref_price（排除报废）。
+     * 采购批次估值展示 / 报表按批次筛选用。
+     */
+    @Select("""
+            <script>
+            SELECT purchase_batch_id AS batchId, COUNT(*) AS itemCount,
+                   COALESCE(SUM(ref_price), 0) AS estValue
+            FROM book_item
+            WHERE status != 'SCRAP' AND purchase_batch_id IN
+              <foreach collection='batchIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>
+            GROUP BY purchase_batch_id
+            </script>
+            """)
+    List<BatchValueStat> aggregateValueByBatch(@Param("batchIds") Collection<Long> batchIds);
 }
