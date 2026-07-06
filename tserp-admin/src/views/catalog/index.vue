@@ -183,12 +183,50 @@ onMounted(load)
       <el-button type="primary" @click="importVisible = true">批量导入 ISBN</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="rows" border>
-      <el-table-column prop="isbn13" label="ISBN" width="140" />
-      <el-table-column prop="title" label="书名" show-overflow-tooltip />
-      <el-table-column prop="author" label="作者" width="160" show-overflow-tooltip />
-      <el-table-column prop="publisher" label="出版社" width="160" show-overflow-tooltip />
-      <el-table-column label="简介" width="70">
+    <el-table v-loading="loading" :data="rows" border style="width: 100%">
+      <el-table-column label="封面" width="58" align="center">
+        <template #default="{ row }">
+          <el-image
+            v-if="row.coverUrl"
+            :src="row.coverUrl"
+            :preview-src-list="[row.coverUrl]"
+            fit="cover"
+            preview-teleported
+            style="width: 34px; height: 46px; border-radius: 3px"
+          />
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="isbn13" label="ISBN" width="140" fixed="left" />
+      <el-table-column prop="title" label="书名" min-width="180" show-overflow-tooltip fixed="left" />
+      <el-table-column prop="subtitle" label="副标题" width="160" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.subtitle || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="author" label="作者" width="140" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.author || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="translator" label="译者" width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.translator || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="publisher" label="出版社" width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.publisher || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="edition" label="版次" width="90">
+        <template #default="{ row }">{{ row.edition || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="pubYear" label="出版年" width="88" align="center">
+        <template #default="{ row }">{{ row.pubYear || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="binding" label="装帧" width="90">
+        <template #default="{ row }">{{ row.binding || '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="pages" label="页数" width="78" align="right">
+        <template #default="{ row }">{{ row.pages || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="原定价" width="90" align="right">
+        <template #default="{ row }">{{ row.origPrice != null ? `¥${row.origPrice}` : '—' }}</template>
+      </el-table-column>
+      <el-table-column label="简介" width="66" align="center">
         <template #default="{ row }">{{ row.summary ? '有' : '缺' }}</template>
       </el-table-column>
       <el-table-column label="来源" width="90">
@@ -199,7 +237,7 @@ onMounted(load)
           <el-tag :type="STATUS[row.status]?.type" size="small">{{ STATUS[row.status]?.label ?? row.status }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="130">
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link :type="row.status === 'blacklist' ? 'success' : 'danger'" @click="toggleBlacklist(row)">
@@ -302,6 +340,9 @@ onMounted(load)
 .pager {
   margin-top: 12px;
   justify-content: flex-end;
+}
+.muted {
+  color: #c0c4cc;
 }
 .ai-row {
   margin-top: 6px;
