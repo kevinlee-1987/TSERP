@@ -54,4 +54,15 @@ interface ApiService {
         @retrofit2.http.Query("requestId") requestId: String,
         @retrofit2.http.Query("taskId") taskId: Long,
     ): ApiResult<Unit>
+
+    // ---- 收书现场评估（A4） ----
+
+    @GET("/api/pda/acquisition/index")
+    suspend fun acquisitionIndex(
+        @retrofit2.http.Query("since") since: Long,
+        @retrofit2.http.Query("limit") limit: Int = 1000,
+    ): ApiResult<List<AcqIndexRow>>
+
+    @GET("/api/pda/acquisition/rules")
+    suspend fun acquisitionRules(): ApiResult<List<PricingRuleVO>>
 }

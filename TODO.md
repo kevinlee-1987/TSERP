@@ -55,7 +55,12 @@
       - `GET /api/pda/acquisition/rules` 下发定价规则（复用 `PricingRuleService.list()`，PDA 按此+现场品相本地算 收/不收/建议价）；
       - `POST /api/pda/acquisition/log` 台账批量上传（每条 requestId 唯一 `INSERT IGNORE` 幂等，收/不收都记，buyerId 取登录态）；
       - `GET /api/admin/acquisition/ledger` 台账分页（join 书名+收书员）。单测 2/2 过，Knife4j 可见。
-- [ ] **PDA「收书」模式（待做）**：扫 ISBN→本地 Room 查→大字 🟢收/🔴不收/🟡人工 + 建议收购价 + 孔网价/在售数 + 库存提醒。**不建 book_item、不动库存**。需：①按 PricingEngine 移植判定公式到 Kotlin；②Room 本地索引表 + 增量拉 `/index`；③离线队列批量传 `/log`；④Web 端台账查询页(admin/acquisition/ledger)。
+- [x] **PDA「收书」模式（2026-07-06，APK 构建通过）**：`ui/acquisition` + `data/acquisition`。
+      - `AcqEvaluator` 移植后端 PricingEngine 判定公式(matchRule/品相系数/优先级)到 Kotlin，全程离线算 收/不收/建议价；
+      - Room v2 新增 `acq_index`(离线索引)+`acq_rule`(规则缓存) + Migration 1→2；`AcquisitionRepository.sync()` 按 `capturedAtMillis` 游标增量拉 `/index`+`/rules`；
+      - 收书屏:扫 ISBN→本地查→建议横幅(绿收/红不收/金RARE/灰人工)+震动 + 选品相实时重算 + 实际价可改 + 库存重复囤提醒 + 收/不收记录经离线队列传 `/log`(复用 OfflineQueue，网络恢复自动上传)；
+      - 首页磁贴「收书」+ 导航路由已接。后端 `AcquisitionIndexRow` 加 `capturedAtMillis`(UNIX_TIMESTAMP)供端上游标。
+      - 剩:Web 端台账查询页(admin/acquisition/ledger)；真机/模拟器实跑验收。
 - [ ] **每晚刷新触发**：`/index` 依赖快照更新，天然随爬价推进变全；PDA 建议每日增量拉、每周全量拉。
 - [ ] **TODO(BIZ)**：① `PricingRule` 数值(收购系数/保底/品相系数/RARE阈值)=「有没有价值」政策本身(现全局默认 buyFactor0.3/保底3)；② 「实际收购价」字段已建，PDA 录入交互待定；③ 防重复囤「在库同书数」已进 index（best-effort，同步时快照）。
 

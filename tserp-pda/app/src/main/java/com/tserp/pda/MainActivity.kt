@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
                         composable("sorting") {
                             com.tserp.pda.ui.sorting.SortingScreen(onBack = { navController.popBackStack() })
                         }
+                        composable("acquisition") {
+                            com.tserp.pda.ui.acquisition.AcquisitionScreen(onBack = { navController.popBackStack() })
+                        }
                         composable("bind") {
                             com.tserp.pda.ui.bind.BindScreen(onBack = { navController.popBackStack() })
                         }

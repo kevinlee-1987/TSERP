@@ -27,7 +27,8 @@ public interface AcquisitionScanMapper extends BaseMapper<AcquisitionScan> {
      * captured_at &gt; since 的才回（since=epoch 起点即全量）。按时间升序做游标分页。
      */
     @Select("SELECT s.isbn13 AS isbn13, c.title AS title, s.median_price AS medianPrice, "
-            + "s.on_sale_count AS onSaleCount, s.captured_at AS capturedAt, c.orig_price AS origPrice, "
+            + "s.on_sale_count AS onSaleCount, s.captured_at AS capturedAt, "
+            + "CAST(UNIX_TIMESTAMP(s.captured_at) * 1000 AS SIGNED) AS capturedAtMillis, c.orig_price AS origPrice, "
             + "(c.status = 'blacklist') AS blacklist, "
             + "(SELECT COUNT(*) FROM book_item bi WHERE bi.isbn13 = s.isbn13 AND bi.status = 'IN_STOCK') AS inStock "
             + "FROM price_snapshot s "

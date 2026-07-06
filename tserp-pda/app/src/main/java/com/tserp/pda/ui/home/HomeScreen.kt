@@ -33,6 +33,7 @@ private data class MenuEntry(val title: String, val route: String? = null)
 
 /** 工作台大按钮菜单（04 文档 B2），功能页随 T2.x/T4.x 逐个点亮 */
 private val MENUS = listOf(
+    MenuEntry("收书", "acquisition"),
     MenuEntry("分拣入库", "sorting"),
     MenuEntry("上架绑位", "bind"),
     MenuEntry("拣货", "pick"),

@@ -30,4 +30,6 @@ public class AcquisitionIndexRow {
     private BigDecimal origPrice;
     /** 最新快照时间（增量同步游标） */
     private LocalDateTime capturedAt;
+    /** 快照时间的 epoch 毫秒（PDA 增量游标，避免端上解析日期） */
+    private Long capturedAtMillis;
 }
