@@ -9,6 +9,8 @@ import com.tserp.system.service.MessageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 /**
  * @author tserp
  */
@@ -45,5 +47,27 @@ public class MessageServiceImpl implements MessageService {
         messageMapper.update(null, Wrappers.<SysMessage>lambdaUpdate()
                 .set(SysMessage::getReadFlag, 1)
                 .eq(SysMessage::getReadFlag, 0));
+    }
+
+    @Override
+    public void publish(String level, String title, String detail) {
+        SysMessage msg = new SysMessage();
+        msg.setLevel(level);
+        msg.setTitle(title);
+        msg.setDetail(detail);
+        msg.setReadFlag(0);
+        messageMapper.insert(msg);
+    }
+
+    @Override
+    public boolean publishDeduped(String level, String title, String detail, int withinHours) {
+        long exists = messageMapper.selectCount(Wrappers.<SysMessage>lambdaQuery()
+                .eq(SysMessage::getTitle, title)
+                .ge(SysMessage::getCreatedAt, LocalDateTime.now().minusHours(withinHours)));
+        if (exists > 0) {
+            return false;
+        }
+        publish(level, title, detail);
+        return true;
     }
 }

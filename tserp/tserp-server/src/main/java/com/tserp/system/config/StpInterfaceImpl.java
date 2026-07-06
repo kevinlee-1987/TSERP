@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpInterface;
 import cn.hutool.core.text.CharSequenceUtil;
 import com.tserp.system.entity.SysUser;
 import com.tserp.system.mapper.SysUserMapper;
+import com.tserp.system.security.RolePermissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +33,7 @@ public class StpInterfaceImpl implements StpInterface {
 
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
-        // 细粒度按钮级权限 T5.5 实现，当前仅角色级
-        return List.of();
+        // 按钮级权限：由角色码经 RolePermissions 注册表映射，ADMIN 返回通配 *
+        return RolePermissions.resolve(getRoleList(loginId, loginType));
     }
 }

@@ -1,7 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 const Layout = () => import('@/layout/index.vue')
-const Placeholder = () => import('@/views/Placeholder.vue')
 
 /** 无需登录的静态路由 */
 export const constantRoutes: RouteRecordRaw[] = [
@@ -62,7 +61,7 @@ export const asyncRoutes: RouteRecordRaw[] = [
       {
         path: 'purchase',
         name: 'Purchase',
-        component: Placeholder,
+        component: () => import('@/views/purchase/index.vue'),
         meta: { title: '采购收书', icon: 'ShoppingCart' },
       },
       {

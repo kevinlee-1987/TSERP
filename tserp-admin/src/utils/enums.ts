@@ -27,6 +27,11 @@ export const BOOK_ITEM_STATUS: Record<string, EnumItem> = {
   SCRAP: { label: '报废', type: 'danger' },
 }
 
+export const BATCH_STATUS: Record<string, EnumItem> = {
+  receiving: { label: '收货中', type: 'warning' },
+  closed: { label: '已结批', type: 'success' },
+}
+
 export const CHANNEL: Record<string, EnumItem> = {
   KONGFZ: { label: '孔夫子' },
   PDD: { label: '拼多多' },

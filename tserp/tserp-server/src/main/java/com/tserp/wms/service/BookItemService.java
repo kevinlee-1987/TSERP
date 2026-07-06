@@ -1,5 +1,6 @@
 package com.tserp.wms.service;
 
+import com.tserp.api.enums.BookItemStatus;
 import com.tserp.wms.entity.BookItem;
 
 import java.util.Optional;
@@ -47,4 +48,10 @@ public interface BookItemService {
 
     /** 退货质检报废：RETURN_CHECK → SCRAP */
     boolean recheckScrap(Long itemId);
+
+    /** 按状态计数（工作台统计用） */
+    long countByStatus(BookItemStatus status);
+
+    /** 今日入库册数（book_item 今日新建） */
+    long countInboundToday();
 }

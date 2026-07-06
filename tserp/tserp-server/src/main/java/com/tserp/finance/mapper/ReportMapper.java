@@ -30,9 +30,14 @@ public interface ReportMapper {
             """)
     List<Map<String, Object>> dailyOutbound(@Param("since") LocalDateTime since);
 
+    /**
+     * 日销售额。兜底口径：渠道不回传付款时间(paid_at 为空)时按 created_at 计日，
+     * 避免已付款订单因缺 paid_at 被漏计为 0（status 已排除未付/关闭单）。
+     */
     @Select("""
-            SELECT DATE_FORMAT(paid_at, '%Y-%m-%d') AS d, IFNULL(SUM(amount), 0) AS amt
-            FROM orders WHERE paid_at >= #{since} AND status NOT IN ('CLOSED', 'WAIT_PAY')
+            SELECT DATE_FORMAT(COALESCE(paid_at, created_at), '%Y-%m-%d') AS d, IFNULL(SUM(amount), 0) AS amt
+            FROM orders
+            WHERE COALESCE(paid_at, created_at) >= #{since} AND status NOT IN ('CLOSED', 'WAIT_PAY')
             GROUP BY d ORDER BY d
             """)
     List<Map<String, Object>> dailySales(@Param("since") LocalDateTime since);

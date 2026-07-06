@@ -60,3 +60,58 @@ export function markAllRead() {
 export function pageLogs(params: { current: number; size: number; module?: string }) {
   return request<Page<OperationLog>>({ url: '/api/admin/system/log/page', method: 'get', params })
 }
+
+// ---- 用户/角色管理 ----
+
+export interface SysUserRow {
+  id: number
+  username: string
+  realName?: string
+  roleCodes: string[]
+  enabled: number
+  createdAt: string
+}
+
+export interface RoleRow {
+  code: string
+  label: string
+  perms: string[]
+}
+
+export interface UserSaveReq {
+  username: string
+  password: string
+  realName?: string
+  roleCodes?: string[]
+  enabled?: boolean
+}
+
+export interface UserUpdateReq {
+  realName?: string
+  roleCodes?: string[]
+  enabled?: boolean
+}
+
+export function pageUsers(params: { current: number; size: number; keyword?: string }) {
+  return request<Page<SysUserRow>>({ url: '/api/admin/system/user/page', method: 'get', params })
+}
+
+export function listRoles() {
+  return request<RoleRow[]>({ url: '/api/admin/system/user/roles', method: 'get' })
+}
+
+export function createUser(data: UserSaveReq) {
+  return request<number>({ url: '/api/admin/system/user', method: 'post', data })
+}
+
+export function updateUser(id: number, data: UserUpdateReq) {
+  return request<void>({ url: `/api/admin/system/user/${id}`, method: 'put', data })
+}
+
+export function resetUserPwd(id: number, password: string) {
+  return request<void>({ url: `/api/admin/system/user/${id}/reset-pwd`, method: 'post', data: { password } })
+}
+
+export function deleteUser(id: number) {
+  return request<void>({ url: `/api/admin/system/user/${id}`, method: 'delete' })
+}

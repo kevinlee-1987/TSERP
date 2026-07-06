@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 /**
@@ -113,5 +114,17 @@ public class BookItemServiceImpl implements BookItemService {
                 .set(BookItem::getLocationId, null)
                 .eq(BookItem::getId, itemId)
                 .eq(BookItem::getStatus, BookItemStatus.RETURN_CHECK.name())) > 0;
+    }
+
+    @Override
+    public long countByStatus(BookItemStatus status) {
+        return bookItemMapper.selectCount(
+                Wrappers.<BookItem>lambdaQuery().eq(BookItem::getStatus, status.name()));
+    }
+
+    @Override
+    public long countInboundToday() {
+        return bookItemMapper.selectCount(
+                Wrappers.<BookItem>lambdaQuery().ge(BookItem::getCreatedAt, LocalDate.now().atStartOfDay()));
     }
 }

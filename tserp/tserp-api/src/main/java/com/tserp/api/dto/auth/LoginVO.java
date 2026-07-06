@@ -30,4 +30,7 @@ public class LoginVO {
 
     @Schema(description = "角色码列表")
     private List<String> roles;
+
+    @Schema(description = "按钮级权限码列表；ADMIN 为通配 [\"*\"]")
+    private List<String> perms;
 }
