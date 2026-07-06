@@ -105,7 +105,18 @@ body {
 /* —— 组件微调：更克制的卡片、表头、滚动条 —— */
 .el-card {
   border-color: var(--el-border-color-light);
-  box-shadow: var(--el-box-shadow-light) !important;
+  border-radius: 12px;
+  /* 弥散环境阴影（非硬黑投影）*/
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.03), 0 14px 30px -22px rgb(16 24 40 / 0.3) !important;
+}
+.el-card__header {
+  font-weight: 600;
+  border-bottom-color: var(--el-border-color-lighter);
+}
+/* 主按钮更精致：轻微渐变 + 柔和光晕 */
+.el-button--primary {
+  --el-button-bg-color: var(--el-color-primary);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--el-color-primary) 60%, transparent);
 }
 .el-table th.el-table__cell {
   background: var(--el-fill-color-lighter);
