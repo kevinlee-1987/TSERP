@@ -172,10 +172,12 @@ class SortingViewModel @Inject constructor(
         _batch.value = b
     }
 
-    /** 现场新建批次并选中 */
-    fun createBatch(supplierId: Long) {
+    /** 现场新建批次并选中（重量/预估册/成本可选，回 Web 后补） */
+    fun createBatch(supplierId: Long, totalWeight: Double?, expectQty: Int?, totalCost: Double?) {
         viewModelScope.launch {
-            val created = runCatching { purchaseRepository.createBatch(supplierId) }.getOrNull()
+            val created = runCatching {
+                purchaseRepository.createBatch(supplierId, totalWeight, expectQty, totalCost)
+            }.getOrNull()
             if (created != null) {
                 _batch.value = created
                 _openBatches.value = listOf(created) + _openBatches.value

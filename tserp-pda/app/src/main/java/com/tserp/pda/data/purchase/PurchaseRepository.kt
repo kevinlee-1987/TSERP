@@ -22,6 +22,11 @@ class PurchaseRepository @Inject constructor(
 
     suspend fun openBatches(): List<PurchaseBatchVO> = api.openBatches().unwrap().orEmpty()
 
-    suspend fun createBatch(supplierId: Long): PurchaseBatchVO? =
-        api.createBatch(BatchCreateReq(supplierId)).unwrap()
+    suspend fun createBatch(
+        supplierId: Long,
+        totalWeight: Double?,
+        expectQty: Int?,
+        totalCost: Double?,
+    ): PurchaseBatchVO? =
+        api.createBatch(BatchCreateReq(supplierId, totalWeight, expectQty, totalCost)).unwrap()
 }

@@ -195,5 +195,6 @@ data class PurchaseBatchVO(
 data class BatchCreateReq(
     val supplierId: Long,
     val totalWeight: Double? = null,
+    val expectQty: Int? = null,
     val totalCost: Double? = null,
 )

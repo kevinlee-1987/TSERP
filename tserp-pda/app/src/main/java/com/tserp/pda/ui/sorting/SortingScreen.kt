@@ -5,6 +5,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -73,6 +76,7 @@ fun SortingScreen(
     val openBatches by viewModel.openBatches.collectAsState()
     val suppliers by viewModel.suppliers.collectAsState()
     var showBatchDialog by remember { mutableStateOf(false) }
+    var newBatchSupplier by remember { mutableStateOf<SupplierVO?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(vibrateSignal) {
@@ -128,9 +132,19 @@ fun SortingScreen(
             openBatches = openBatches,
             suppliers = suppliers,
             onSelect = { viewModel.selectBatch(it); showBatchDialog = false },
-            onCreate = { viewModel.createBatch(it); showBatchDialog = false },
+            onPickSupplier = { newBatchSupplier = it; showBatchDialog = false },
             onClear = { viewModel.selectBatch(null); showBatchDialog = false },
             onDismiss = { showBatchDialog = false },
+        )
+    }
+    newBatchSupplier?.let { sup ->
+        NewBatchDialog(
+            supplier = sup,
+            onConfirm = { w, q, c ->
+                viewModel.createBatch(sup.id, w, q, c)
+                newBatchSupplier = null
+            },
+            onDismiss = { newBatchSupplier = null },
         )
     }
 }
@@ -170,7 +184,7 @@ private fun BatchPickerDialog(
     openBatches: List<PurchaseBatchVO>,
     suppliers: List<SupplierVO>,
     onSelect: (PurchaseBatchVO) -> Unit,
-    onCreate: (Long) -> Unit,
+    onPickSupplier: (SupplierVO) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -192,18 +206,73 @@ private fun BatchPickerDialog(
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
-                Text("新建批次（选供应商）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+                Text("新建批次（选供应商→填重量）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
                 if (suppliers.isEmpty()) {
                     Text("暂无供应商，请先在 Web 后台维护", color = MaterialTheme.colorScheme.outline)
                 }
                 suppliers.forEach { s ->
-                    TextButton(onClick = { onCreate(s.id) }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { onPickSupplier(s) }, modifier = Modifier.fillMaxWidth()) {
                         Text("＋ ${s.name ?: "-"}", modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onClear) { Text("不归批") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 新建批次表单：重量/预估册/成本均可选，回 Web 后台后补 */
+@Composable
+private fun NewBatchDialog(
+    supplier: SupplierVO,
+    onConfirm: (Double?, Int?, Double?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var weight by remember { mutableStateOf("") }
+    var qty by remember { mutableStateOf("") }
+    var cost by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建批次 · ${supplier.name ?: "-"}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "重量/册数/成本均可留空，回 Web 后台后补",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                OutlinedTextField(
+                    value = weight,
+                    onValueChange = { weight = it },
+                    label = { Text("总重量(kg)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                )
+                OutlinedTextField(
+                    value = qty,
+                    onValueChange = { qty = it },
+                    label = { Text("预估册数") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                )
+                OutlinedTextField(
+                    value = cost,
+                    onValueChange = { cost = it },
+                    label = { Text("总成本(元)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(weight.toDoubleOrNull(), qty.toIntOrNull(), cost.toDoubleOrNull()) }) {
+                Text("确认建批")
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
