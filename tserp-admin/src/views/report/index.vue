@@ -94,10 +94,10 @@ function renderCharts() {
   const profit = profitRows.value
   const aging = agingData.value
   mount(dailyRef.value, {
-    title: { text: '近30天 入库/出库/销售额', textStyle: { fontSize: 14 } },
+    title: { text: '近30天 入库/出库/销售额', left: 'left', top: 0, textStyle: { fontSize: 14, fontWeight: 600 } },
     tooltip: { trigger: 'axis' },
-    legend: { data: ['入库册数', '出库册数', '销售额'], top: 24 },
-    grid: { top: 60, left: 50, right: 50, bottom: 30 },
+    legend: { data: ['入库册数', '出库册数', '销售额'], top: 30, right: 0 },
+    grid: { top: 64, left: 50, right: 50, bottom: 30 },
     xAxis: { type: 'category', data: daily.map((d) => d.date.slice(5)) },
     yAxis: [
       { type: 'value', name: '册' },
@@ -111,7 +111,7 @@ function renderCharts() {
   })
 
   mount(salesPieRef.value, {
-    title: { text: '渠道销售占比（收入）', textStyle: { fontSize: 14 } },
+    title: { text: '渠道销售占比（收入）', left: 'left', top: 0, textStyle: { fontSize: 14, fontWeight: 600 } },
     tooltip: { trigger: 'item', formatter: '{b}: ¥{c} ({d}%)' },
     series: [{
       type: 'pie',
@@ -121,10 +121,10 @@ function renderCharts() {
   })
 
   mount(profitRef.value, {
-    title: { text: '渠道利润构成', textStyle: { fontSize: 14 } },
+    title: { text: '渠道利润构成', left: 'left', top: 0, textStyle: { fontSize: 14, fontWeight: 600 } },
     tooltip: { trigger: 'axis' },
-    legend: { data: ['收入', '书成本', '平台费', '快递包材', '利润'], top: 24 },
-    grid: { top: 60, left: 50, right: 20, bottom: 30 },
+    legend: { data: ['收入', '书成本', '平台费', '快递包材', '利润'], top: 30, type: 'scroll' },
+    grid: { top: 68, left: 50, right: 20, bottom: 30 },
     xAxis: { type: 'category', data: profit.map((p) => channelLabel(p.dimension)) },
     yAxis: { type: 'value', name: '¥' },
     series: [
@@ -137,10 +137,10 @@ function renderCharts() {
   })
 
   mount(agingRef.value, {
-    title: { text: '在库库龄分布', textStyle: { fontSize: 14 } },
+    title: { text: '在库库龄分布', left: 'left', top: 0, textStyle: { fontSize: 14, fontWeight: 600 } },
     tooltip: { trigger: 'axis' },
-    legend: { data: ['册数', '参考价值'], top: 24 },
-    grid: { top: 60, left: 50, right: 50, bottom: 30 },
+    legend: { data: ['册数', '参考价值'], top: 30, right: 0 },
+    grid: { top: 64, left: 50, right: 50, bottom: 30 },
     xAxis: { type: 'category', data: aging.map((a) => a.bucket) },
     yAxis: [
       { type: 'value', name: '册' },
