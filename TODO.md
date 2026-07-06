@@ -20,9 +20,26 @@
 - [x] 每日全书目预抓 `PriceRefreshJob.enrichDaily`（缺价/过期>refresh-days 才入队，凌晨2点 cron；开关 `price-source.crawler.enabled`/`enrich.refresh-days`）
 - [x] ISBN 批量导入：`/catalog/import`(分块粘贴) + `/catalog/import-file`(服务端流式,几百万级,2500行/0.46s)
 - [x] `tools/extract-isbn.py` 任意 dump→合法 ISBN-13 清单
-- [ ] **ISBN 主表（第0步，待你搞源）**：推荐 多抓鱼可回收清单(最精准) / Open Library(免费但中文弱) / 商业数据集 / 豆瓣dump(灰)。灌进来即自动爬。
+- [x] `tools/extract-openlibrary-isbn.py` Open Library editions dump 流式抽中文书 ISBN（只取 isbn_13/isbn_10 字段，9787 过滤 + 校验位重算）
+- [x] **ISBN 主表（第0步）— OL 直接灌**：
+      - Open Library `editions` dump（11.63GB gz，2026-06-30 版）→ **50.6 万唯一 9787 中文书 ISBN**，产出 `E:/tserp-data/isbn-cn-9787.txt`(7.3M)；原始 dump 留 `E:/tserp-data/ol_dump_editions.txt.gz` 供刷新。
+      - **决定（改）：直接灌 book_catalog，不等多抓鱼**。理由见 A3——孔网每日爬价本身就是「是否在流通」的过滤器，OL 噪声(外版/学术/绝版)孔网搜不到会自然沉底，不必先过滤。50 万按 QPS≤0.5 单插件跑一轮≈11天(规模策略照旧，多IP并行/第三方打底)。
+      - **已执行（2026-07-06）**：`import-file` 上传 `isbn-cn-9787.txt` → created 506486 / duplicated 6 / invalid 0，42s。book_catalog 现 506491 normal(source=import, title 占位「待补全」)。今晚 2 点 `PriceRefreshJob.enrichDaily` 起爬。
+      - 坑：mingw curl 上传 multipart 要用 Windows 路径 `E:/...`（`/e/...` 会 HTTP 000 打不开文件）。
 - [ ] **价格准度优化**：孔网 ISBN 直搜有噪声（多版本），改「完全匹配/图书条目」页 + 去离群，治红楼梦 median 偏低。
 - [ ] **规模策略**：真"全"几十万~百万级插件按周~月；正解=第三方批量数据打底(`third-party`通道)+插件增量保鲜。3台**不同IP**并行 OK。
+
+## A3. 多抓鱼精准 ISBN 源（已侦察，暂放弃）
+
+> **决定（2026-07-06）：暂不做。** 侦察结论 + 边际价值判断如下，若日后要「回收价需求信号」再重启（届时应作为**价格源**接 PriceSourceProvider，而非 ISBN 源）。
+
+侦察结论（`tools/` 无产物，纯 recon）：
+- 纯 SPA，书目全走 `/api/*`(`search/book`/`books/{id}`/`book-categories`/`book-feeds`)，响应含 `isbn`。
+- **API 全带签名鉴权**（`x-security-key`/`x-request-token`/`sign`/`x-timestamp`/`x-device-id`…）→ 裸 Python curl 全「请求受限」。Python 限速爬这条**废**（除非逆向签名，脆/对抗 ToS）。
+- **搜索/系统浏览要登录**（微信扫码）；匿名只见首页精选 feed，非全量。多抓鱼是「ISBN 进→单本出」的**检索助手**，catalog 非为枚举设计。
+- 拿全量 ISBN 只有：A 登录后按分类枚举（重/最对抗 ToS）；B 用 OL 50 万反查过滤（50 万签名请求 QPS≤0.5≈11天）。
+
+放弃理由：在「只当 ISBN 源」范围下边际价值薄——孔网每日爬价已是「在流通」过滤器，且我们反正爬孔网；多抓鱼独有价值(回收价/售价)被排除在范围外。成本(11天+登录会话+封号/ToS 风险)不划算。
 
 ## B. 等平台 key 的任务（Mock 框架已就位，实现类即插即换）
 
