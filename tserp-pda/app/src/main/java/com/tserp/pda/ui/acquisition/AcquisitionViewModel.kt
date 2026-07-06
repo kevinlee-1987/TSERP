@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tserp.pda.data.acquisition.AcqLookup
 import com.tserp.pda.data.acquisition.AcquisitionRepository
 import com.tserp.pda.data.network.AcqScanItem
+import com.tserp.pda.data.offline.NetworkMonitor
 import com.tserp.pda.data.offline.OfflineQueue
 import com.tserp.pda.scanner.ScannerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,6 +41,7 @@ sealed class AcqState {
 class AcquisitionViewModel @Inject constructor(
     private val scannerManager: ScannerManager,
     private val repository: AcquisitionRepository,
+    private val networkMonitor: NetworkMonitor,
     offlineQueue: OfflineQueue,
 ) : ViewModel() {
 
@@ -140,6 +142,8 @@ class AcquisitionViewModel @Inject constructor(
                 "$title · 不收"
             }
             _state.value = AcqState.Idle
+            // 在线则立即上传台账（不必等网络状态变化）；离线自动留队列，恢复时重放
+            launch { runCatching { networkMonitor.syncNow() } }
         }
     }
 
