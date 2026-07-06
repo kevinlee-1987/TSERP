@@ -11,6 +11,8 @@
     <application
         android:name=".TserpApp"
         android:label="拾贝图书ERP"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.TserpPda"
         android:supportsRtl="false">
