@@ -66,6 +66,12 @@ export const asyncRoutes: RouteRecordRaw[] = [
         meta: { title: '采购收书', icon: 'ShoppingCart' },
       },
       {
+        path: 'acquisition',
+        name: 'Acquisition',
+        component: () => import('@/views/acquisition/index.vue'),
+        meta: { title: '收书台账', icon: 'Tickets' },
+      },
+      {
         path: 'report',
         name: 'Report',
         component: () => import('@/views/report/index.vue'),
