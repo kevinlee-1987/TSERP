@@ -32,7 +32,7 @@ async function handleLogin() {
 <template>
   <div class="login-page">
     <el-card class="login-card">
-      <h2 class="title">TSERP 二手图书 ERP</h2>
+      <h2 class="title">拾贝图书ERP</h2>
       <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="handleLogin">
         <el-form-item prop="username">
           <el-input v-model="form.username" placeholder="用户名" autofocus />

@@ -89,7 +89,7 @@ async function handleLogout() {
 <template>
   <el-container class="layout">
     <el-aside width="200px" class="aside">
-      <div class="logo">TSERP 图书 ERP</div>
+      <div class="logo">拾贝图书ERP</div>
       <el-menu :default-active="route.path" router class="side-menu">
         <template v-for="node in menuTree" :key="node.kind === 'group' ? node.key : node.path">
           <el-sub-menu v-if="node.kind === 'group'" :index="node.key">

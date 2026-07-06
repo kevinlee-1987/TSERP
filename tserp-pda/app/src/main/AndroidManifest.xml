@@ -10,7 +10,7 @@
 
     <application
         android:name=".TserpApp"
-        android:label="TSERP PDA"
+        android:label="拾贝图书ERP"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.TserpPda"
         android:supportsRtl="false">

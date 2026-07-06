@@ -49,7 +49,7 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("TSERP PDA", style = MaterialTheme.typography.headlineMedium)
+        Text("拾贝图书ERP", style = MaterialTheme.typography.headlineMedium)
         Text(
             "二手图书仓储作业终端",
             style = MaterialTheme.typography.bodyLarge,

@@ -79,7 +79,7 @@ onMounted(async () => {
     <header class="dash-head">
       <div>
         <h1 class="hello">{{ greeting }}，{{ userStore.realName || userStore.username }}</h1>
-        <p class="sub">{{ today }} · 二手图书 ERP 工作台</p>
+        <p class="sub">{{ today }} · 拾贝图书ERP 工作台</p>
       </div>
       <el-button type="primary" :icon="Sell" round @click="go('/report')">查看报表</el-button>
     </header>
