@@ -53,9 +53,14 @@ public class ImageTaskConsumer {
         for (MapRecord<String, Object, Object> record : records) {
             Map<Object, Object> fields = record.getValue();
             try {
+                Object targetType = fields.get("targetType");
+                // 兼容旧消息（只有 listingId）
+                String type = targetType != null ? String.valueOf(targetType) : ImageTaskServiceImpl.TARGET_LISTING;
+                Object targetId = fields.getOrDefault("targetId", fields.get("listingId"));
                 imageTaskService.handleTask(
                         String.valueOf(fields.get("taskId")),
-                        Long.valueOf(String.valueOf(fields.get("listingId"))),
+                        type,
+                        Long.valueOf(String.valueOf(targetId)),
                         Arrays.asList(String.valueOf(fields.get("keys")).split(",")));
             } catch (Exception e) {
                 log.error("图片任务消费异常 {}: {}", fields, e.getMessage());

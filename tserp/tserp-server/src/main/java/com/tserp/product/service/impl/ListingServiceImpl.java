@@ -65,6 +65,7 @@ public class ListingServiceImpl implements ListingService {
     private final BookCatalogService catalogService;
     private final StockQueryService stockQueryService;
     private final BookItemService bookItemService;
+    private final com.tserp.wms.service.BookItemImageService bookItemImageService;
     private final com.tserp.infra.alert.AlertService alertService;
     private final com.tserp.system.service.OperationLogService operationLogService;
 
@@ -122,9 +123,11 @@ public class ListingServiceImpl implements ListingService {
             listing.setTitle(title);
             listing.setPrice(price);
             listing.setQty(avail);
+            // AGGR 主图 = 孔网/ISBN 标准封面（参考图）；每本实拍随货
+            List<String> images = coverImages(catalog);
             fillPublishOutcome(listing, channel, PublishCommand.builder()
                     .isbn13(isbn13).title(title).conditionGrade(grade)
-                    .price(price).qty(avail).build());
+                    .price(price).qty(avail).images(images).build());
             listingMapper.insert(listing);
             operationLogService.record(null, "product", "publish",
                     cn.hutool.json.JSONUtil.toJsonStr(Map.of("channel", channel,
@@ -177,13 +180,27 @@ public class ListingServiceImpl implements ListingService {
             listing.setTitle(title);
             listing.setPrice(price);
             listing.setQty(1);
+            // SINGLE 主图 = 该 book_item 实拍图（一书一拍）；无实拍则回退标准封面
+            List<String> images = bookItemImageService.mainUrls(item.getId());
+            if (images.isEmpty()) {
+                log.warn("SINGLE 上架无实拍图，回退标准封面 itemCode={}", item.getItemCode());
+                images = coverImages(catalog);
+            }
             fillPublishOutcome(listing, channel, PublishCommand.builder()
                     .isbn13(item.getIsbn13()).title(title).conditionGrade(item.getConditionGrade())
-                    .price(price).qty(1).build());
+                    .price(price).qty(1).images(images).build());
             listingMapper.insert(listing);
             results.add(toVO(listing));
         }
         return results;
+    }
+
+    /** 标准封面作参考图（AGGR 主图 / SINGLE 无实拍时回退）；无封面返回空表。 */
+    private static List<String> coverImages(Optional<BookCatalog> catalog) {
+        return catalog.map(BookCatalog::getCoverUrl)
+                .filter(CharSequenceUtil::isNotBlank)
+                .map(List::<String>of)
+                .orElseGet(List::of);
     }
 
     private void fillPublishOutcome(Listing listing, String channel, PublishCommand command) {
