@@ -34,6 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tserp.pda.scanner.CameraScannerView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,6 +80,9 @@ fun AcquisitionScreen(
         }
     }
 
+    var showCamera by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -89,7 +96,7 @@ fun AcquisitionScreen(
         }
 
         when (val s = state) {
-            is AcqState.Idle -> IdlePane(lastResult, error, syncMessage)
+            is AcqState.Idle -> IdlePane(lastResult, error, syncMessage, onCamera = { showCamera = true })
             is AcqState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -103,10 +110,21 @@ fun AcquisitionScreen(
             )
         }
     }
+
+        if (showCamera) {
+            CameraScannerView(
+                onResult = { code ->
+                    showCamera = false
+                    viewModel.onScan(code)
+                },
+                onClose = { showCamera = false },
+            )
+        }
+    }
 }
 
 @Composable
-private fun IdlePane(lastResult: String, error: String, syncMessage: String) {
+private fun IdlePane(lastResult: String, error: String, syncMessage: String, onCamera: () -> Unit) {
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -118,6 +136,16 @@ private fun IdlePane(lastResult: String, error: String, syncMessage: String) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(
+            onClick = onCamera,
+            modifier = Modifier.padding(top = 24.dp).height(56.dp),
+        ) { Text("📷 手机摄像头扫码") }
+        Text(
+            "（PDA 扫描头/蓝牙扫码枪 直接扫，无需点此）",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(top = 6.dp),
         )
         if (lastResult.isNotEmpty()) {
             Text(

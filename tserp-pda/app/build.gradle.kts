@@ -72,5 +72,12 @@ dependencies {
     // DataStore：token/设置持久化
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
+    // 手机端摄像头扫码：CameraX + ML Kit 条码识别（离线内置模型）
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
     testImplementation("junit:junit:4.13.2")
 }
