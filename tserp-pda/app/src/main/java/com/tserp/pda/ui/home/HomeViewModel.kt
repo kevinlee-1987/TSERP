@@ -31,7 +31,7 @@ class HomeViewModel @Inject constructor(
     fun syncNow() {
         viewModelScope.launch {
             val synced = runCatching { networkMonitor.syncNow() }.getOrDefault(0)
-            _syncMessage.value = if (synced > 0) "已同步 $synced 条" else "无待同步或仍离线"
+            _syncMessage.value = if (synced > 0) "已同步$synced" else "已最新"
         }
     }
 
