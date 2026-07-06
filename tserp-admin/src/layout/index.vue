@@ -7,6 +7,7 @@ import router, { resetRouterAdded } from '@/router'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
 import { unreadCount } from '@/api/system'
+import BrandLogo from '@/components/BrandLogo.vue'
 
 const route = useRoute()
 const vueRouter = useRouter()
@@ -89,7 +90,7 @@ async function handleLogout() {
 <template>
   <el-container class="layout">
     <el-aside width="200px" class="aside">
-      <div class="logo">拾贝图书ERP</div>
+      <div class="logo"><BrandLogo :size="24" /><span>拾贝图书ERP</span></div>
       <el-menu :default-active="route.path" router class="side-menu">
         <template v-for="node in menuTree" :key="node.kind === 'group' ? node.key : node.path">
           <el-sub-menu v-if="node.kind === 'group'" :index="node.key">
@@ -150,13 +151,18 @@ async function handleLogout() {
 }
 .logo {
   height: 56px;
-  line-height: 56px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   color: var(--app-sidebar-logo);
   font-weight: 700;
   font-size: 16px;
   letter-spacing: 0.4px;
   border-bottom: 1px solid var(--app-sidebar-border);
+}
+.logo svg {
+  flex-shrink: 0;
 }
 /* 令牌驱动的侧边菜单配色，圆角胶囊选中态（商业感） */
 .side-menu {
