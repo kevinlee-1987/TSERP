@@ -26,6 +26,11 @@
       - **决定（改）：直接灌 book_catalog，不等多抓鱼**。理由见 A3——孔网每日爬价本身就是「是否在流通」的过滤器，OL 噪声(外版/学术/绝版)孔网搜不到会自然沉底，不必先过滤。50 万按 QPS≤0.5 单插件跑一轮≈11天(规模策略照旧，多IP并行/第三方打底)。
       - **已执行（2026-07-06）**：`import-file` 上传 `isbn-cn-9787.txt` → created 506486 / duplicated 6 / invalid 0，42s。book_catalog 现 506491 normal(source=import, title 占位「待补全」)。今晚 2 点 `PriceRefreshJob.enrichDaily` 起爬。
       - 坑：mingw curl 上传 multipart 要用 Windows 路径 `E:/...`（`/e/...` 会 HTTP 000 打不开文件）。
+- [ ] **扩充 ISBN 源：读秀(Anna's Archive) — 搁置，等现有 50 万爬完再评估**（2026-07-06 决定）。
+      - 侦察结论（免重查）：读秀元数据在 AA 的 **AAC dump**（line-delimited JSON + zstd，**同 OL 形状**，`extract-openlibrary-isbn.py` 改几行即可抽 isbn13+9787 过滤）；中文覆盖免费里最强(几百万中文书)。
+      - 门槛：**只走 BitTorrent 种子**（无直接 HTTP）；本机没装种子客户端（建议 aria2c，单文件支持磁力）；来源灰(只抽 ISBN 号事实数据)；要下的是「读秀 records 元数据种子」(几~低十几 GB)，**不是** 265TB 扫描书文件。
+      - 不急原因：50 万已 > 孔网插件≈11天爬量，读秀是叠加非替换，只会拉长 backlog。真要更全中文覆盖再启。
+- [ ] **免费 ISBN 源备忘**：Wikidata(P212，干净合法但量小) / Google Books API(按 ISBN 查、补全用非枚举) / 聚合数据 JuheClient(项目已有 Mock，补全用)。
 - [ ] **价格准度优化**：孔网 ISBN 直搜有噪声（多版本），改「完全匹配/图书条目」页 + 去离群，治红楼梦 median 偏低。
 - [ ] **规模策略**：真"全"几十万~百万级插件按周~月；正解=第三方批量数据打底(`third-party`通道)+插件增量保鲜。3台**不同IP**并行 OK。
 
