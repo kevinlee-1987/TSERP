@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -33,6 +34,18 @@ public class Ali1688OAuthController {
     public Result<Map<String, String>> authorizeUrl() {
         String url = adapter.buildAuthorizeUrl("tserp-" + System.currentTimeMillis());
         return Result.ok(Map.of("url", url));
+    }
+
+    @Operation(summary = "搜 1688 叶子类目", description = "按关键字(旧书/二手书/图书)搜类目，拿 categoryId 配 default-category-id")
+    @GetMapping("/api/admin/system/shop/ali1688/categories")
+    public Result<List<Map<String, Object>>> categories(@RequestParam String keyword) {
+        return Result.ok(adapter.searchCategories(keyword));
+    }
+
+    @Operation(summary = "导出类目属性 schema", description = "看某叶子类目要填哪些属性(必填/候选)，校准全字段发布")
+    @GetMapping("/api/admin/system/shop/ali1688/category-schema")
+    public Result<Map<String, Object>> categorySchema(@RequestParam long catId) {
+        return Result.ok(adapter.dumpCategorySchema(catId));
     }
 
     @Operation(summary = "1688 授权回调", description = "1688 授权后浏览器回跳，code 换 access_token 落库（AES）")

@@ -4,9 +4,14 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import cn.hutool.json.JSONArray;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.tserp.channel.adapter.ali.AliClient;
+import com.tserp.catalog.entity.BookCatalog;
+import com.tserp.catalog.service.BookCatalogService;
 import com.tserp.channel.adapter.ali.Ali1688Properties;
+import com.tserp.channel.adapter.ali.Ali1688Schema;
+import com.tserp.channel.adapter.ali.AliClient;
+import com.tserp.channel.adapter.ali.BookCatPropMapper;
 import com.tserp.channel.entity.ChannelShop;
 import com.tserp.channel.mapper.ChannelShopMapper;
 import com.tserp.common.exception.BizException;
@@ -29,8 +34,13 @@ import java.util.Map;
  * <p>凭证：从 channel_shop（channel='ALIBABA_1688', enabled=1）取 appKey/appSecret/accessToken，
  * appSecret/token AES 密文，调用前解密。
  *
- * <p>已联通（有 ec-kevinai 生产参照）：建品 publish（图片银行 + alibaba.new.product.add）、
- * token 刷新。防超卖相关的改价/改库存/下架与订单归集需 1688 交易/商品 API 联调校准，暂标 TODO(BIZ)。
+ * <p>能力边界（当前为**商家自用授权，只有商品 API**）：
+ * <ul>
+ *   <li>✅ 全字段建品 publish：图片银行 + 拉叶子类目 schema(getSchema) + 按书目元数据填 catProp
+ *       (被拒 CHK_BASIC_ONEOF 按候选回退) + alibaba.new.product.add；token 刷新。</li>
+ *   <li>🔧 改价/改库存/下架：属商品 API 范畴、可做，需 edit/offline 回读重提，暂 TODO(BIZ) 待实现。</li>
+ *   <li>⛔ 订单归集/发货回传：交易类 API 需走「服务市场」成为 ISV，当前授权无此权限，永久不支持。</li>
+ * </ul>
  *
  * @author tserp
  */
@@ -44,11 +54,14 @@ public class Alibaba1688Adapter implements ChannelAdapter {
     private final ChannelShopMapper shopMapper;
     private final AesCipher aesCipher;
     private final Ali1688Properties props;
+    private final BookCatalogService catalogService;
 
-    public Alibaba1688Adapter(ChannelShopMapper shopMapper, AesCipher aesCipher, Ali1688Properties props) {
+    public Alibaba1688Adapter(ChannelShopMapper shopMapper, AesCipher aesCipher, Ali1688Properties props,
+                              BookCatalogService catalogService) {
         this.shopMapper = shopMapper;
         this.aesCipher = aesCipher;
         this.props = props;
+        this.catalogService = catalogService;
     }
 
     @Override
@@ -175,19 +188,42 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         formValues.put("freight", props.getFreightTemplateId() != null
                 ? Map.of("freightType", "T", "freightId", props.getFreightTemplateId(), "isNeedWeight", false)
                 : Map.of("freightType", "C"));
-        // TODO(BIZ): 类目必填属性 catProp 因叶子类目而异（书号/出版社等），需 getSchema 解析后按 SKU 注入；
-        //            当前不写死，联调时补全，否则部分类目会 CHK_BASIC_ONEOF。
+        // 全字段发布：拉叶子类目 schema → 按书目元数据填 catProp（必填属性兜底候选，被拒时回退重试）
+        BookCatalog book = catalogService.matchByIsbn(command.getIsbn13()).orElse(null);
+        Map<String, List<Ali1688Schema.AttrOption>> candidates = Map.of();
+        if (book != null) {
+            Ali1688Schema.CategorySchema schema = fetchSchema(c, token, catId, "cbu");
+            BookCatPropMapper.Result mapped = BookCatPropMapper.build(schema, book, command.getConditionGrade());
+            if (!mapped.catProp().isEmpty()) {
+                formValues.put("catProp", mapped.catProp());
+                candidates = mapped.candidates();
+            }
+            log.info("[1688] 类目 {} 填 catProp {} 项（必填 {}）", catId, mapped.catProp().size(),
+                    schema.requiredCatProps().size());
+        } else {
+            log.warn("[1688] 书目主表无 {} 记录，跳过类目属性填充（必填属性缺失可能被拒）", command.getIsbn13());
+        }
 
-        Map<String, Object> dataBody = Map.of(
-                "global", Map.of("systemParam", Map.of("catId", catId, "contextPath", "/popular")),
-                "formValues", formValues);
-        Map<String, String> params = new LinkedHashMap<>();
-        params.put("catId", String.valueOf(catId));
-        params.put("scene", "cbu");
-        params.put("dataBody", JSONUtil.toJsonStr(dataBody));
-
-        JSONObject resp = c.call(NS_PRODUCT, "alibaba.new.product.add", token, params);
-        JSONObject result = resp.getJSONObject("result");
+        // 提交建品：catProp 某些值可能被拒（CHK_BASIC_ONEOF），按候选有序回退重试（最多 6 次）
+        Map<String, Object> systemParam = Map.of("catId", catId, "contextPath", "/popular");
+        JSONObject result = null;
+        Map<String, Integer> catIdx = new LinkedHashMap<>();
+        for (int attempt = 0; attempt < 6; attempt++) {
+            Map<String, Object> dataBody = Map.of(
+                    "global", Map.of("systemParam", systemParam), "formValues", formValues);
+            Map<String, String> params = new LinkedHashMap<>();
+            params.put("catId", String.valueOf(catId));
+            params.put("scene", "cbu");
+            params.put("dataBody", JSONUtil.toJsonStr(dataBody));
+            JSONObject resp = c.call(NS_PRODUCT, "alibaba.new.product.add", token, params);
+            result = resp.getJSONObject("result");
+            if (result != null && result.getBool("success", false)) {
+                break;
+            }
+            if (!advanceRejected(result, formValues, candidates, catIdx)) {
+                break; // 无候选可回退
+            }
+        }
         if (result == null || !result.getBool("success", false)) {
             String msg = result == null ? "无 result"
                     : result.getStr("bizMsg", result.getStr("errorMessage",
@@ -206,39 +242,43 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         return PublishResult.builder().success(true).channelItemId(String.valueOf(offerId)).build();
     }
 
+    // 改价/改库存/下架属**商品 API 范畴**（当前授权可覆盖），但需 alibaba.new.product.edit 回读原商品重提表单，
+    // 尚未实现；标 TODO(BIZ) 待做（非权限阻塞，与订单不同）。
+
     @Override
     public void updatePrice(String channelItemId, BigDecimal price) {
-        // TODO(BIZ): 1688 改价需 alibaba.new.product.edit 重提表单（需回读原商品）或专用改价 API，联调校准。
-        log.warn("[1688] updatePrice 待联调接入 offerId={} price={}", channelItemId, price);
-        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 改价待联调接入");
+        // TODO(BIZ): 1688 改价需 alibaba.new.product.edit 重提表单（回读原商品 + 改 priceRange），待实现。
+        log.warn("[1688] updatePrice 尚未实现 offerId={} price={}", channelItemId, price);
+        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 改价尚未实现（商品 API 可做，待接入）");
     }
 
     @Override
     public void updateStock(String channelItemId, int qty) {
-        // TODO(BIZ): 防超卖联动改可售数——需确认 1688 库存更新 API（amountOnSale / edit totalSales），联调校准。
-        log.warn("[1688] updateStock 待联调接入 offerId={} qty={}", channelItemId, qty);
-        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 改库存待联调接入");
+        // TODO(BIZ): 防超卖联动改可售数——alibaba.new.product.edit 改 totalSales，待实现。
+        log.warn("[1688] updateStock 尚未实现 offerId={} qty={}", channelItemId, qty);
+        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 改库存尚未实现（商品 API 可做，待接入）");
     }
 
     @Override
     public void offShelf(String channelItemId) {
-        // TODO(BIZ): 售罄下架——需确认 1688 下架 API（alibaba.product.offlineToWindow，非 delete 硬删），联调校准。
-        log.warn("[1688] offShelf 待联调接入 offerId={}", channelItemId);
-        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 下架待联调接入");
+        // TODO(BIZ): 售罄下架——alibaba.product.offlineToWindow（下架到仓库，非 delete 硬删），待实现。
+        log.warn("[1688] offShelf 尚未实现 offerId={}", channelItemId);
+        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 下架尚未实现（商品 API 可做，待接入）");
     }
+
+    // 订单/物流：**权限不覆盖**——1688 交易类 API 需走「服务市场」成为 ISV 才能拿，
+    // 当前商家自用授权只有商品 API。故永久不支持（非待实现），除非后续以 ISV 身份重新授权。
 
     @Override
     public List<ChannelOrderDTO> pullOrders(LocalDateTime since) {
-        // TODO(BIZ): 订单归集——需接 1688 交易 API（alibaba.trade.getSellerOrderList 等），联调校准。
-        log.warn("[1688] pullOrders 待联调接入 since={}", since);
+        // 无订单 API 权限（需服务市场 ISV）→ 返回空，1688 订单不进自动归集，需人工/别渠道处理。
         return List.of();
     }
 
     @Override
     public void pushShipment(String channelOrderNo, String carrier, String trackingNo) {
-        // TODO(BIZ): 发货回传——需接 1688 物流 API，联调校准。
-        log.warn("[1688] pushShipment 待联调接入 orderNo={} carrier={} tracking={}", channelOrderNo, carrier, trackingNo);
-        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 发货回传待联调接入");
+        log.warn("[1688] pushShipment 不支持（无交易 API 权限，需服务市场 ISV）orderNo={}", channelOrderNo);
+        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 发货回传不支持：交易 API 需服务市场 ISV 授权");
     }
 
     @Override
@@ -254,6 +294,129 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         AliClient.TokenResult t = client(shop).refreshToken(refresh);
         persistToken(shop, t.accessToken(), t.refreshToken(), t.expireAt());
         return t.expireAt();
+    }
+
+    // ── 类目发现（管理端：搜叶子类目 + 导出属性 schema）──
+
+    /** 按关键字搜叶子类目（供选类目 ID）。 */
+    public List<Map<String, Object>> searchCategories(String keyword) {
+        ChannelShop shop = enabledShop();
+        JSONObject resp = client(shop).call(NS_PRODUCT, "alibaba.category.searchByKeyword",
+                accessToken(shop), Map.of("keyword", keyword));
+        JSONArray products = resp.getJSONArray("products");
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (products != null) {
+            for (Object o : products) {
+                if (o instanceof JSONObject cat && cat.getLong("categoryID") != null) {
+                    out.add(Map.of("categoryId", cat.getLong("categoryID"),
+                            "name", cat.getStr("name", ""), "isLeaf", cat.getBool("isLeaf", false)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 导出某叶子类目全部属性（name/label/是否必填/是否可自定义/候选值），供确认类目与配 default-category-id。 */
+    public Map<String, Object> dumpCategorySchema(long catId) {
+        ChannelShop shop = enabledShop();
+        Ali1688Schema.CategorySchema s = fetchSchema(client(shop), accessToken(shop), catId, "cbu");
+        List<Map<String, Object>> propList = s.catProps().stream().map(p -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", p.name());
+            m.put("label", p.label());
+            m.put("required", p.required());
+            m.put("customizable", p.customizable());
+            m.put("options", p.options().stream().limit(30)
+                    .map(o -> Map.of("value", o.value(), "text", o.text() == null ? "" : o.text())).toList());
+            return m;
+        }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("catId", catId);
+        out.put("requiredFieldIds", s.requiredFieldIds());
+        out.put("requiredCatPropCount", s.requiredCatProps().size());
+        out.put("catProps", propList);
+        return out;
+    }
+
+    /** 拉并解析类目发布规则（getSchema）。 */
+    private Ali1688Schema.CategorySchema fetchSchema(AliClient c, String token, long catId, String scene) {
+        JSONObject resp = c.call(NS_PRODUCT, "alibaba.new.product.getSchema", token,
+                Map.of("catId", String.valueOf(catId), "scene", scene));
+        JSONObject result = resp.getJSONObject("result");
+        if (result == null || !result.getBool("success", false) || result.get("bizData") == null) {
+            String reason = result == null ? "无 result"
+                    : result.getStr("bizMsg", result.getStr("errorMessage",
+                    result.getStr("bizCode", "无 bizData")));
+            throw new BizException(ErrorCode.CHANNEL_API_ERROR,
+                    "1688 getSchema 失败(catId " + catId + ")：" + reason.replaceAll("<[^>]+>", ""));
+        }
+        Object biz = result.get("bizData");
+        String bizStr = biz instanceof JSONObject bo ? bo.getStr("dataJson") : String.valueOf(biz);
+        return Ali1688Schema.parse(catId, JSONUtil.parseObj(StrUtil.isBlank(bizStr) ? "{}" : bizStr));
+    }
+
+    /** 被拒的 catProp（CHK_BASIC_ONEOF）换下一个候选；有推进返回 true。 */
+    @SuppressWarnings("unchecked")
+    private static boolean advanceRejected(JSONObject result, Map<String, Object> formValues,
+                                           Map<String, List<Ali1688Schema.AttrOption>> candidates,
+                                           Map<String, Integer> catIdx) {
+        if (result == null || !(formValues.get("catProp") instanceof Map)) {
+            return false;
+        }
+        Map<String, Object> catProp = (Map<String, Object>) formValues.get("catProp");
+        boolean advanced = false;
+        for (String name : parseRejectedCatProps(result)) {
+            List<Ali1688Schema.AttrOption> opts = candidates.get(name);
+            int next = catIdx.getOrDefault(name, 0) + 1;
+            if (opts != null && next < opts.size()) {
+                catIdx.put(name, next);
+                Ali1688Schema.AttrOption o = opts.get(next);
+                Map<String, Object> v = new LinkedHashMap<>();
+                v.put("value", o.value());
+                if (o.text() != null) {
+                    v.put("text", o.text());
+                }
+                catProp.put(name, v);
+                advanced = true;
+            }
+        }
+        return advanced;
+    }
+
+    /** 从 add 失败响应里解析出「值不在范围(CHK_BASIC_ONEOF)」的 catProp 属性名。 */
+    private static List<String> parseRejectedCatProps(JSONObject result) {
+        List<String> out = new ArrayList<>();
+        try {
+            Object biz = result.get("bizData");
+            String str = biz instanceof JSONObject bo ? bo.getStr("dataJson") : (biz == null ? null : String.valueOf(biz));
+            if (StrUtil.isBlank(str)) {
+                return out;
+            }
+            JSONObject node = JSONUtil.parseObj(str);
+            for (String k : new String[]{"data", "models", "formError", "catProp"}) {
+                node = node == null ? null : node.getJSONObject(k);
+            }
+            JSONObject itemMessage = node == null ? null : node.getJSONObject("itemMessage");
+            if (itemMessage == null) {
+                return out;
+            }
+            for (String name : itemMessage.keySet()) {
+                JSONObject v = itemMessage.getJSONObject(name);
+                JSONArray msgs = v == null ? null : v.getJSONArray("message");
+                if (msgs == null) {
+                    continue;
+                }
+                for (Object m : msgs) {
+                    if (m instanceof JSONObject mo && "CHK_BASIC_ONEOF".equals(mo.getStr("code"))) {
+                        out.add(name);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+            // 解析失败即无候选可回退
+        }
+        return out;
     }
 
     /** 1688 标题上限：60 个半角单位（汉字记 2）。超长截断。 */
