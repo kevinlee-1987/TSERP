@@ -2,6 +2,7 @@ package com.tserp.channel.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.tserp.api.enums.Channel;
+import com.tserp.channel.adapter.Alibaba1688Adapter;
 import com.tserp.channel.adapter.ChannelAdapter;
 import com.tserp.channel.adapter.MockCallRecorder;
 import com.tserp.channel.adapter.MockChannelAdapter;
@@ -30,11 +31,14 @@ public class ChannelGatewayImpl implements ChannelGateway {
     private final Map<String, ChannelAdapter> adapters;
 
     public ChannelGatewayImpl(ChannelShopMapper shopMapper, MockCallRecorder recorder,
-                              com.tserp.channel.adapter.MockOrderStore orderStore) {
+                              com.tserp.channel.adapter.MockOrderStore orderStore,
+                              Alibaba1688Adapter ali1688Adapter) {
         this.shopMapper = shopMapper;
-        this.adapters = Stream.of(Channel.values())
+        this.adapters = new java.util.HashMap<>(Stream.of(Channel.values())
                 .collect(Collectors.toMap(Channel::name,
-                        c -> new MockChannelAdapter(c.name(), recorder, orderStore)));
+                        c -> (ChannelAdapter) new MockChannelAdapter(c.name(), recorder, orderStore))));
+        // 真实适配器就绪的渠道，覆盖对应 Mock 条目（其余渠道仍走 Mock，直到各自 T5.x 接入）
+        this.adapters.put(ali1688Adapter.channel(), ali1688Adapter);
     }
 
     @Override

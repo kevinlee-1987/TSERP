@@ -16,6 +16,7 @@ public enum Channel {
     PDD("拼多多", true),
     TAOBAO("淘宝", true),
     DOUYIN("抖店", true),
+    ALIBABA_1688("阿里巴巴1688", true),
     DZY_RPA("多抓鱼(RPA)", false),
     ZZ_RPA("转转(RPA)", false);
 

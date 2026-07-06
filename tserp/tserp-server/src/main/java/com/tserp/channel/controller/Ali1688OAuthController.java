@@ -1,0 +1,66 @@
+package com.tserp.channel.controller;
+
+import com.tserp.channel.adapter.Alibaba1688Adapter;
+import com.tserp.common.result.Result;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+/**
+ * 1688 OAuth 授权：管理端取授权跳转 URL（authed），1688 授权后浏览器回跳 callback（免登录，
+ * 走 SaToken 放行的 /api/open/callback/**）→ code 换 token 落库。
+ *
+ * @author tserp
+ */
+@Slf4j
+@Tag(name = "1688-OAuth 授权")
+@RestController
+@RequiredArgsConstructor
+public class Ali1688OAuthController {
+
+    private final Alibaba1688Adapter adapter;
+
+    @Operation(summary = "取 1688 授权跳转 URL", description = "管理端点此打开 1688 授权页；授权后自动回跳落 token")
+    @GetMapping("/api/admin/system/shop/ali1688/authorize-url")
+    public Result<Map<String, String>> authorizeUrl() {
+        String url = adapter.buildAuthorizeUrl("tserp-" + System.currentTimeMillis());
+        return Result.ok(Map.of("url", url));
+    }
+
+    @Operation(summary = "1688 授权回调", description = "1688 授权后浏览器回跳，code 换 access_token 落库（AES）")
+    @GetMapping(value = "/api/open/callback/ali1688/oauth", produces = MediaType.TEXT_HTML_VALUE)
+    public String callback(@RequestParam(required = false) String code,
+                           @RequestParam(required = false) String state) {
+        if (code == null || code.isBlank()) {
+            return html("授权失败", "未收到 code（用户取消或参数缺失）。");
+        }
+        try {
+            LocalDateTime expireAt = adapter.bindByCode(code);
+            log.info("[1688] OAuth 授权成功 state={} 过期={}", state, expireAt);
+            return html("授权成功", "1688 店铺已授权，token 到期时间：" + expireAt + "。可关闭本页。");
+        } catch (Exception e) {
+            log.error("[1688] OAuth 换 token 失败", e);
+            return html("授权失败", "换 token 失败：" + e.getMessage());
+        }
+    }
+
+    private static String html(String title, String msg) {
+        return "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<title>" + title + "</title></head>"
+                + "<body style=\"font-family:system-ui;display:flex;min-height:100vh;margin:0;"
+                + "align-items:center;justify-content:center;background:#f6f7f9\">"
+                + "<div style=\"padding:32px 40px;background:#fff;border-radius:12px;"
+                + "box-shadow:0 14px 30px -22px rgba(16,24,40,.3);text-align:center\">"
+                + "<h2 style=\"margin:0 0 8px;color:#111\">" + title + "</h2>"
+                + "<p style=\"margin:0;color:#667085\">" + msg + "</p></div></body></html>";
+    }
+}

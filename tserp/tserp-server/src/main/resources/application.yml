@@ -100,3 +100,16 @@ tserp:
       refresh-days: 7          # 每日预抓：快照超过 N 天(或缺失)才重爬
   spider:
     secret: mock-spider-secret # 插件回填验签密钥(X-Spider-Secret)；上线务必改掉，并同步改插件配置
+  channel:
+    ali1688:                     # 1688 开放平台接入（appKey/appSecret/token 走 channel_shop，AES 加密）
+      auth-base-url: https://auth.1688.com/oauth/authorize
+      gateway-url: https://gw.open.1688.com/openapi
+      redirect-uri: ${ALI1688_REDIRECT_URI:http://localhost:8080/api/open/callback/ali1688/oauth}
+      site: "1688"
+      timeout-ms: 20000
+      album-id: ${ALI1688_ALBUM_ID:}          # 图片银行相册 ID；空则首次建品自动新建
+      default-category-id: ${ALI1688_CATEGORY_ID:}  # 二手书叶子类目 ID；联调按实际类目填（TODO(BIZ)）
+      default-moq: 1                            # 起订量（一书一码通常 1）
+      unit: 件
+      send-address-id: ${ALI1688_SEND_ADDRESS_ID:}
+      freight-template-id: ${ALI1688_FREIGHT_TEMPLATE_ID:}

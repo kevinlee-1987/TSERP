@@ -30,6 +30,9 @@ public enum ErrorCode {
     LAST_ADMIN(10006, "至少保留一名启用的管理员"),
 
     // 11xxx 书目模块 / 12xxx 定价 / 13xxx 入库 / 14xxx 商品 / 15xxx 订单 / 16xxx 库存（预留段）
+
+    // 17xxx 渠道/第三方
+    CHANNEL_API_ERROR(17001, "渠道接口调用失败"),
     ;
 
     private final int code;
