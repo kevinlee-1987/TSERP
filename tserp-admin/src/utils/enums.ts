@@ -37,6 +37,7 @@ export const CHANNEL: Record<string, EnumItem> = {
   PDD: { label: '拼多多' },
   TAOBAO: { label: '淘宝' },
   DOUYIN: { label: '抖店' },
+  ALIBABA_1688: { label: '阿里巴巴1688' },
   DZY_RPA: { label: '多抓鱼' },
   ZZ_RPA: { label: '转转' },
 }
