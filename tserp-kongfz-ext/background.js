@@ -37,9 +37,8 @@ async function api(cfg, path, opts = {}) {
   return data.data;
 }
 
-// 注入到孔网页面执行：抓 .info-top 的品相+价格
-// 说明：孔网 product_result 是「商品列表页」，无干净书目结构（书名/作者/出版社只在卖家自由文本里），
-//      故此处只抓价格；书名/作者/出版社/封面改由 Open Library dump 等结构化 ISBN 源回填，不爬列表页。
+// 注入到孔网**列表页**执行：抓 .info-top 的价格 + 第一个商品详情页链接。
+// 列表页无干净书名（卖家营销标题），故书名不抓；作者/出版社/年等结构化字段去详情页抓（见 extractBookMeta）。
 function extractPricesInPage() {
   const cards = [...document.querySelectorAll('.info-top')];
   const prices = [];
@@ -50,7 +49,31 @@ function extractPricesInPage() {
     const p = parseFloat(intp.replace(/,/g, '') + '.' + flo);
     if (!Number.isNaN(p) && p > 0) prices.push(p);
   }
-  return { prices, count: prices.length };
+  // 第一个商品详情页链接 book.kongfz.com/<书摊>/<商品>/
+  const a = [...document.querySelectorAll('a[href]')].find((x) => /\/\/book\.kongfz\.com\/\d+\/\d+\/?$/.test(x.href));
+  return { prices, count: prices.length, detailUrl: a ? a.href : null };
+}
+
+// 注入到孔网**图书详情页**执行：正文文本正则抽 作者/出版社/出版时间/装帧/开本（详情页这些是「标签：值」干净格式）。
+// 书名不抓（详情页也只有卖家营销标题），留给收书/入库时操作员确认。
+function extractBookMeta() {
+  const body = document.body.innerText || '';
+  const grab = (label) => {
+    const m = body.match(new RegExp(label + '[：:]\\s*([^\\n]{0,50})'));
+    return m ? m[1].replace(/\s+/g, ' ').trim() : null;
+  };
+  let author = grab('作者');
+  if (author) {
+    // "[清] 曹雪芹 著 ； 高鹗 著" → "[清]曹雪芹；高鹗"
+    author = author.replace(/著/g, '').replace(/\s+/g, '').replace(/[；;、]+$/, '').trim() || null;
+  }
+  return {
+    author,
+    publisher: grab('出版社'),
+    pubDate: grab('出版时间'),
+    binding: grab('装帧'),
+    format: grab('开本'),
+  };
 }
 
 function waitForComplete(tabId, timeoutMs) {
@@ -70,11 +93,28 @@ async function scrapeOne(isbn) {
   try {
     await waitForComplete(tab.id, 15000);
     await sleep(1800); // 等 Vue 渲染列表
-    const [{ result } = {}] = await chrome.scripting.executeScript({
+    const [{ result: r1 } = {}] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: extractPricesInPage,
     });
-    return result || { prices: [], count: 0 };
+    const prices = r1?.prices || [];
+    // 顺带进一个详情页抓 作者/出版社/年（详情页干净）；失败不影响价格
+    let book = null;
+    if (r1?.detailUrl) {
+      try {
+        await chrome.tabs.update(tab.id, { url: r1.detailUrl });
+        await waitForComplete(tab.id, 15000);
+        await sleep(1200);
+        const [{ result: r2 } = {}] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: extractBookMeta,
+        });
+        book = r2 || null;
+      } catch (e) {
+        // 详情页抓取失败：只回价格
+      }
+    }
+    return { prices, book };
   } finally {
     chrome.tabs.remove(tab.id).catch(() => {});
   }
@@ -94,12 +134,13 @@ async function runBatch(manual = false) {
     await log(`拉到 ${isbns.length} 个待抓 ISBN`);
     for (const isbn of isbns) {
       try {
-        const { prices } = await scrapeOne(isbn);
+        const { prices, book } = await scrapeOne(isbn);
         await api(cfg, '/api/open/spider/report', {
           method: 'POST',
-          body: JSON.stringify({ isbn13: isbn, prices, onSaleCount: null }),
+          // 书名不发（列表/详情页都只有卖家营销标题，留给收书确认）；作者/出版社/年从详情页抓
+          body: JSON.stringify({ isbn13: isbn, prices, onSaleCount: null, ...(book || {}) }),
         });
-        await log(`${isbn} 抓到 ${prices.length} 条价格，已回填`);
+        await log(`${isbn} 价${prices.length}条${book?.publisher ? ' + ' + book.publisher : ''}，已回填`);
       } catch (e) {
         await log(`${isbn} 失败: ${e.message}`);
       }
