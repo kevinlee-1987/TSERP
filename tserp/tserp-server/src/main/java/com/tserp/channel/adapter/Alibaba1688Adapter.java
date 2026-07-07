@@ -304,6 +304,12 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         return out;
     }
 
+    /** 只读诊断：物流公司列表（companyName→companyNo）。验证发货接口鉴权，无副作用。 */
+    public Map<String, String> logisticsCompaniesForTest() {
+        ChannelShop shop = enabledShop();
+        return Ali1688OrderClient.logisticsCompanies(client(shop), accessToken(shop));
+    }
+
     @Override
     public void pushShipment(String channelOrderNo, String carrier, String trackingNo) {
         ChannelShop shop = enabledShop();

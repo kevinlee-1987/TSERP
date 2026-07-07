@@ -36,6 +36,12 @@ public class Ali1688OAuthController {
         return Result.ok(Map.of("url", url));
     }
 
+    @Operation(summary = "测试物流公司列表", description = "只读；验证发货接口(同命名空间/令牌)鉴权，不产生发货副作用")
+    @GetMapping("/api/admin/system/shop/ali1688/test-carriers")
+    public Result<Map<String, String>> testCarriers() {
+        return Result.ok(adapter.logisticsCompaniesForTest());
+    }
+
     @Operation(summary = "测试拉订单", description = "宽时间窗拉单验证令牌/联调；days=回溯天数")
     @GetMapping("/api/admin/system/shop/ali1688/test-orders")
     public Result<Map<String, Object>> testOrders(@RequestParam(defaultValue = "7") int days) {
