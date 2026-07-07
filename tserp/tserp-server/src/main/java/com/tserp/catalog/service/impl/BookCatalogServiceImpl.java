@@ -182,13 +182,21 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             String line = r.readLine(); // 跳表头
             while ((line = r.readLine()) != null) {
                 String[] p = line.split("\t", -1);
-                if (p.length < 7 || p[0].length() != 13 || CharSequenceUtil.isBlank(p[1])) {
+                if (p.length < 7 || p[0].length() != 13) {
                     continue;
                 }
-                com.tserp.catalog.dto.OlBookRow row = new com.tserp.catalog.dto.OlBookRow(
-                        p[0], p[1], blankToNull(p[2]), blankToNull(p[3]),
-                        parseIntOrNull(p[4]), parseIntOrNull(p[5]), blankToNull(p[6]));
-                mapper.enrichBlankFromOl(row);
+                // OL 中文书 87% 是拼音罗马化 → 书名/作者/出版社只收含中文(CJK)的，拼音丢弃；封面/年/页数照收
+                String title = hasCjk(p[1]) ? p[1] : null;
+                String author = hasCjk(p[2]) ? blankToNull(p[2]) : null;
+                String publisher = hasCjk(p[3]) ? blankToNull(p[3]) : null;
+                Integer year = parseIntOrNull(p[4]);
+                Integer pages = parseIntOrNull(p[5]);
+                String cover = blankToNull(p[6]);
+                if (title == null && cover == null && year == null && pages == null) {
+                    continue; // 无可用信息
+                }
+                mapper.enrichBlankFromOl(new com.tserp.catalog.dto.OlBookRow(
+                        p[0], title, author, publisher, year, pages, cover));
                 if (++processed % 2000 == 0) {
                     batch.flushStatements();
                 }
@@ -206,6 +214,19 @@ public class BookCatalogServiceImpl implements BookCatalogService {
         return CharSequenceUtil.isBlank(s) ? null : s.trim();
     }
 
+    /** 是否含中文(CJK 统一表意文字)——过滤 OL 的拼音罗马化书名/作者/出版社。 */
+    private static boolean hasCjk(String s) {
+        if (s == null) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) >= 0x4E00 && s.charAt(i) <= 0x9FFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Integer parseIntOrNull(String s) {
         if (CharSequenceUtil.isBlank(s)) {
             return null;
@@ -219,7 +240,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
 
     /** 孔网搜索页 DOM 易误抓的 UI 标签黑名单——命中即视为垃圾标题，不写库。 */
     private static final String[] JUNK_TITLE = {
-            "分类筛选", "搜索结果", "筛选", "排序", "共找到", "相关商品",
+            "分类筛选", "孔网搜索", "搜索结果", "筛选", "排序", "共找到", "相关商品",
             "全部分类", "价格区间", "综合排序", "孔夫子旧书网"
     };
 

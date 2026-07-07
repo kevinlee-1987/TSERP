@@ -32,8 +32,9 @@ public interface BookCatalogMapper extends BaseMapper<BookCatalog> {
      */
     @Update("""
             UPDATE book_catalog SET
-              title = CASE WHEN title IS NULL OR title='' OR title='???'
-                             OR title LIKE '%待补全%' OR title LIKE '%待建档%'
+              title = CASE WHEN #{r.title} IS NOT NULL AND #{r.title} <> ''
+                             AND (title IS NULL OR title='' OR title='???'
+                                  OR title LIKE '%待补全%' OR title LIKE '%待建档%')
                         THEN #{r.title} ELSE title END,
               author = CASE WHEN (author IS NULL OR author='') AND #{r.author} IS NOT NULL AND #{r.author} <> ''
                         THEN #{r.author} ELSE author END,
