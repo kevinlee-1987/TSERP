@@ -2,6 +2,7 @@ package com.tserp.catalog.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.text.CharSequenceUtil;
+import cn.hutool.http.HttpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -51,6 +52,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
 
     private final BookCatalogMapper catalogMapper;
     private final JuheClient juheClient;
+    private final com.tserp.infra.storage.FileStorage fileStorage;
 
     @Override
     public Optional<BookCatalog> matchByIsbn(String isbn13) {
@@ -94,6 +96,100 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             log.info("ISBN {} 全渠道未命中, 已入待建档队列", isbn13);
         }
         return Optional.empty();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void enrichFromKongfz(String isbn13, com.tserp.catalog.dto.KongfzMeta meta) {
+        if (meta == null) {
+            return;
+        }
+        boolean hasAny = CharSequenceUtil.isNotBlank(meta.title())
+                || CharSequenceUtil.isNotBlank(meta.author())
+                || CharSequenceUtil.isNotBlank(meta.publisher())
+                || CharSequenceUtil.isNotBlank(meta.coverUrl());
+        if (!hasAny) {
+            return;
+        }
+
+        BookCatalog local = catalogMapper.selectOne(
+                Wrappers.<BookCatalog>lambdaQuery().eq(BookCatalog::getIsbn13, isbn13));
+        boolean isNew = local == null;
+        BookCatalog c = isNew ? new BookCatalog() : local;
+        if (isNew) {
+            c.setIsbn13(isbn13);
+        }
+
+        // 书名占位符（(待建档)/待补全/空）可被孔网真实书名覆盖；其余字段 fill-if-blank，尊重 Juhe/人工已有值
+        boolean titlePlaceholder = CharSequenceUtil.isBlank(c.getTitle())
+                || c.getTitle().contains("待建档") || c.getTitle().contains("待补全");
+        if (titlePlaceholder && CharSequenceUtil.isNotBlank(meta.title())) {
+            c.setTitle(meta.title());
+        }
+        if (CharSequenceUtil.isBlank(c.getAuthor()) && CharSequenceUtil.isNotBlank(meta.author())) {
+            c.setAuthor(meta.author());
+        }
+        if (CharSequenceUtil.isBlank(c.getPublisher()) && CharSequenceUtil.isNotBlank(meta.publisher())) {
+            c.setPublisher(meta.publisher());
+        }
+        if (CharSequenceUtil.isBlank(c.getBinding()) && CharSequenceUtil.isNotBlank(meta.binding())) {
+            c.setBinding(meta.binding());
+        }
+        if (CharSequenceUtil.isBlank(c.getFormat()) && CharSequenceUtil.isNotBlank(meta.format())) {
+            c.setFormat(meta.format());
+        }
+        if (c.getPubYear() == null && meta.pubYear() != null) {
+            c.setPubYear(meta.pubYear());
+        }
+        if (c.getPages() == null && meta.pages() != null) {
+            c.setPages(meta.pages());
+        }
+        if (c.getOrigPrice() == null && meta.origPrice() != null) {
+            c.setOrigPrice(meta.origPrice());
+        }
+        if (CharSequenceUtil.isBlank(c.getCoverUrl()) && CharSequenceUtil.isNotBlank(meta.coverUrl())) {
+            c.setCoverUrl(resolveCover(meta.coverUrl(), isbn13));
+        }
+
+        boolean hasRealTitle = CharSequenceUtil.isNotBlank(c.getTitle())
+                && !c.getTitle().contains("待建档") && !c.getTitle().contains("待补全");
+        if (isNew) {
+            c.setSource(CatalogSource.KONGFZ.getCode());
+            c.setStatus(hasRealTitle ? CatalogStatus.NORMAL.getCode() : CatalogStatus.PENDING.getCode());
+            catalogMapper.insert(c);
+        } else {
+            // 待建档补到真实书名 → 转正，来源标孔网（原为占位/人工时）
+            if (CatalogStatus.PENDING.getCode().equals(c.getStatus()) && hasRealTitle) {
+                c.setStatus(CatalogStatus.NORMAL.getCode());
+                if (CharSequenceUtil.isBlank(c.getSource())
+                        || CatalogSource.MANUAL.getCode().equals(c.getSource())
+                        || CatalogSource.IMPORT.getCode().equals(c.getSource())) {
+                    c.setSource(CatalogSource.KONGFZ.getCode());
+                }
+            }
+            catalogMapper.updateById(c);
+        }
+        log.info("孔网补全 isbn={} title={} cover={}", isbn13, c.getTitle(), CharSequenceUtil.isNotBlank(c.getCoverUrl()));
+    }
+
+    /**
+     * 封面下载重托管：孔网图有热链保护(Referer 校验)，直接存孔网 URL 后续平台建品取图会失败，
+     * 故服务端带 Referer 拉取后转存本地 FileStorage。拉取失败兜底存原 URL（留待优化）。
+     */
+    private String resolveCover(String url, String isbn13) {
+        try {
+            byte[] bytes = HttpUtil.createGet(url)
+                    .header("Referer", "https://www.kongfz.com")
+                    .header("User-Agent", "Mozilla/5.0")
+                    .timeout(8000)
+                    .execute().bodyBytes();
+            if (bytes != null && bytes.length > 100) {
+                return fileStorage.store("images/cover/" + isbn13 + ".jpg", bytes, "image/jpeg");
+            }
+        } catch (Exception e) {
+            log.warn("孔网封面下载失败 isbn={} url={}: {}", isbn13, url, e.getMessage());
+        }
+        return url;
     }
 
     @Override

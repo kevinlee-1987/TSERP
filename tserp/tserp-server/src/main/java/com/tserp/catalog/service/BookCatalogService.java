@@ -4,6 +4,7 @@ import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.catalog.CatalogSaveRequest;
 import com.tserp.api.dto.scan.CatalogVO;
 import com.tserp.catalog.dto.IsbnImportReq;
+import com.tserp.catalog.dto.KongfzMeta;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.vo.ImportResultVO;
 
@@ -53,4 +54,11 @@ public interface BookCatalogService {
      * 适配几百万级清单/原始 dump。占位「待补全」，source=import。
      */
     ImportResultVO importIsbnStream(java.io.InputStream in);
+
+    /**
+     * 孔网抓价插件顺带回填的书目属性+封面补全（fill-if-blank）：
+     * 只填空缺字段，不覆盖 Juhe/人工已有值；待建档记录补到书名后转正；
+     * 封面下载重托管到本地存储（避免孔网热链保护导致平台取图失败），失败兜底存原 URL。
+     */
+    void enrichFromKongfz(String isbn13, KongfzMeta meta);
 }

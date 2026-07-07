@@ -37,7 +37,8 @@ async function api(cfg, path, opts = {}) {
   return data.data;
 }
 
-// 注入到孔网页面执行：抓 .info-top 的品相+价格
+// 注入到孔网页面执行：抓 .info-top 的品相+价格，顺带抓书目元数据+封面
+// ⚠️ 书目字段选择器为 best-effort，孔网改版/不同页面结构时需按实际 DOM 微调（价格选择器已验证）
 function extractPricesInPage() {
   const cards = [...document.querySelectorAll('.info-top')];
   const prices = [];
@@ -48,7 +49,38 @@ function extractPricesInPage() {
     const p = parseFloat(intp.replace(/,/g, '') + '.' + flo);
     if (!Number.isNaN(p) && p > 0) prices.push(p);
   }
-  return { prices, count: prices.length };
+
+  // ---- 书目元数据（补全 book_catalog；抓到几个填几个）----
+  const t = (sel) => document.querySelector(sel)?.textContent?.trim() || null;
+  // 书名：书目头 → document.title 兜底（去掉《》与站点后缀）
+  const title =
+    t('.summary-title, .result-title, .book-title, .itemInfo-title, h1') ||
+    ((document.title || '').split(/[-_|]/)[0].replace(/[《》]/g, '').trim() || null);
+  // 头部信息块文本，正则抽 作者/出版社/出版时间/装帧/开本/页数/定价
+  const info =
+    document.querySelector('.summary-info, .book-info, .result-summary, .detail-info, .itemInfo')
+      ?.textContent || document.body?.innerText?.slice(0, 1500) || '';
+  const grab = (re) => { const m = info.match(re); return m ? m[1].trim() : null; };
+  const pagesStr = grab(/页\s*数[：:]\s*([0-9]{1,5})/);
+  const priceStr = grab(/定\s*价[：:]\s*([0-9]+(?:\.[0-9]{1,2})?)/);
+  // 封面：书目封面图，退到任意 kongfz 图床大图
+  const coverUrl =
+    document.querySelector('.summary-img img, .book-img img, .cover img, .itemImg img, .result-cover img')?.src ||
+    [...document.querySelectorAll('img')].map((i) => i.src).find((s) => /kongfz.*\/(book|cover|large)/i.test(s)) ||
+    null;
+
+  const book = {
+    title,
+    author: grab(/作\s*者[：:]\s*([^\n，,；;]{1,40})/),
+    publisher: grab(/出版社[：:]\s*([^\n，,；;]{1,40})/),
+    pubDate: grab(/出版(?:时间|年代|日期|年份)[：:]\s*([0-9]{4}[-年./]?[0-9]{0,2})/),
+    binding: grab(/装\s*帧[：:]\s*([^\n，,；; ]{1,8})/),
+    format: grab(/开\s*本[：:]\s*([^\n，,；; ]{1,10})/),
+    pages: pagesStr ? parseInt(pagesStr, 10) : null,
+    origPrice: priceStr ? parseFloat(priceStr) : null,
+    coverUrl,
+  };
+  return { prices, count: prices.length, book };
 }
 
 function waitForComplete(tabId, timeoutMs) {
@@ -72,7 +104,7 @@ async function scrapeOne(isbn) {
       target: { tabId: tab.id },
       func: extractPricesInPage,
     });
-    return result || { prices: [], count: 0 };
+    return result || { prices: [], count: 0, book: null };
   } finally {
     chrome.tabs.remove(tab.id).catch(() => {});
   }
@@ -92,12 +124,12 @@ async function runBatch(manual = false) {
     await log(`拉到 ${isbns.length} 个待抓 ISBN`);
     for (const isbn of isbns) {
       try {
-        const { prices } = await scrapeOne(isbn);
+        const { prices, book } = await scrapeOne(isbn);
         await api(cfg, '/api/open/spider/report', {
           method: 'POST',
-          body: JSON.stringify({ isbn13: isbn, prices, onSaleCount: null }),
+          body: JSON.stringify({ isbn13: isbn, prices, onSaleCount: null, ...(book || {}) }),
         });
-        await log(`${isbn} 抓到 ${prices.length} 条价格，已回填`);
+        await log(`${isbn} 抓到 ${prices.length} 条价格${book?.title ? ' + 书目「' + book.title + '」' : ''}，已回填`);
       } catch (e) {
         await log(`${isbn} 失败: ${e.message}`);
       }

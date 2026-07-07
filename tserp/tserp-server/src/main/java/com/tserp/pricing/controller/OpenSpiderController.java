@@ -1,5 +1,7 @@
 package com.tserp.pricing.controller;
 
+import com.tserp.catalog.dto.KongfzMeta;
+import com.tserp.catalog.service.BookCatalogService;
 import com.tserp.common.exception.BizException;
 import com.tserp.common.exception.ErrorCode;
 import com.tserp.common.result.Result;
@@ -38,8 +40,11 @@ public class OpenSpiderController {
 
     private static final int MAX_BATCH = 20;
 
+    private static final java.util.regex.Pattern YEAR = java.util.regex.Pattern.compile("(1[5-9]\\d{2}|20\\d{2})");
+
     private final PriceFetchQueue fetchQueue;
     private final PriceService priceService;
+    private final BookCatalogService catalogService;
 
     @Value("${tserp.spider.secret:mock-spider-secret}")
     private String secret;
@@ -69,7 +74,24 @@ public class OpenSpiderController {
             @Valid @RequestBody SpiderReportReq req) {
         checkSign(sign);
         priceService.ingest(req.getIsbn13(), req.getPrices(), req.getOnSaleCount());
+        // 顺带补全 book_catalog（属性+封面，fill-if-blank）；补全失败不影响价格回填
+        try {
+            catalogService.enrichFromKongfz(req.getIsbn13(), new KongfzMeta(
+                    req.getTitle(), req.getAuthor(), req.getPublisher(), parseYear(req.getPubDate()),
+                    req.getBinding(), req.getFormat(), req.getPages(), req.getOrigPrice(), req.getCoverUrl()));
+        } catch (Exception e) {
+            log.warn("孔网书目补全失败 isbn={}: {}", req.getIsbn13(), e.getMessage());
+        }
         return Result.ok();
+    }
+
+    /** 从孔网出版时间原文抽 4 位年份（1500-2099）。 */
+    private static Integer parseYear(String pubDate) {
+        if (pubDate == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = YEAR.matcher(pubDate);
+        return m.find() ? Integer.valueOf(m.group(1)) : null;
     }
 
     private void checkSign(String sign) {
