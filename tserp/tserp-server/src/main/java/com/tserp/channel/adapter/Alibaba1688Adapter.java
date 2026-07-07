@@ -8,6 +8,7 @@ import cn.hutool.json.JSONArray;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.BookCatalogService;
+import com.tserp.channel.adapter.ali.Ali1688OrderClient;
 import com.tserp.channel.adapter.ali.Ali1688Properties;
 import com.tserp.channel.adapter.ali.Ali1688Schema;
 import com.tserp.channel.adapter.ali.AliClient;
@@ -34,12 +35,13 @@ import java.util.Map;
  * <p>凭证：从 channel_shop（channel='ALIBABA_1688', enabled=1）取 appKey/appSecret/accessToken，
  * appSecret/token AES 密文，调用前解密。
  *
- * <p>能力边界（当前为**商家自用授权，只有商品 API**）：
+ * <p>能力边界（已订购：新版商品管理 + 订单管理 解决方案，商家自用）：
  * <ul>
  *   <li>✅ 全字段建品 publish：图片银行 + 拉叶子类目 schema(getSchema) + 按书目元数据填 catProp
  *       (被拒 CHK_BASIC_ONEOF 按候选回退) + alibaba.new.product.add；token 刷新。</li>
- *   <li>🔧 改价/改库存/下架：属商品 API 范畴、可做，需 edit/offline 回读重提，暂 TODO(BIZ) 待实现。</li>
- *   <li>⛔ 订单归集/发货回传：交易类 API 需走「服务市场」成为 ISV，当前授权无此权限，永久不支持。</li>
+ *   <li>✅ 订单归集 pullOrders（getSellerOrderList 增量拉单）+ 发货 pushShipment
+ *       （OpDeliverySendOrder.offline 自联物流填单号），见 {@link Ali1688OrderClient}。</li>
+ *   <li>🔧 改价/改库存/下架：属商品 API 范畴、可做，需 edit/modify 回读重提，暂 TODO(BIZ) 待实现。</li>
  * </ul>
  *
  * @author tserp
@@ -266,19 +268,63 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 下架尚未实现（商品 API 可做，待接入）");
     }
 
-    // 订单/物流：**权限不覆盖**——1688 交易类 API 需走「服务市场」成为 ISV 才能拿，
-    // 当前商家自用授权只有商品 API。故永久不支持（非待实现），除非后续以 ISV 身份重新授权。
+    // 订单/物流：订单管理解决方案（商家版）已订购 → getSellerOrderList 拉单、OpDeliverySendOrder.offline 发货。
 
     @Override
     public List<ChannelOrderDTO> pullOrders(LocalDateTime since) {
-        // 无订单 API 权限（需服务市场 ISV）→ 返回空，1688 订单不进自动归集，需人工/别渠道处理。
-        return List.of();
+        ChannelShop shop = enabledShop();
+        AliClient c = client(shop);
+        String token = accessToken(shop);
+        List<ChannelOrderDTO> out = new ArrayList<>();
+        // 增量拉单（modifyStart=since）；≤20/页，翻页至取空或满 20 页（防跑飞）
+        for (int page = 1; page <= 20; page++) {
+            List<Ali1688OrderClient.ParsedOrder> orders =
+                    Ali1688OrderClient.listSellerOrders(c, token, since, null, page, 20);
+            if (orders.isEmpty()) {
+                break;
+            }
+            // 一订单多明细 → 每个明细一条 ChannelOrderDTO（按 channelItemId=productID 归到 listing 扣减）
+            for (Ali1688OrderClient.ParsedOrder o : orders) {
+                for (Ali1688OrderClient.OrderItem it : o.items()) {
+                    out.add(ChannelOrderDTO.builder()
+                            .channelOrderNo(o.orderId())
+                            .channelItemId(it.productId())
+                            .qty(it.quantity())
+                            .price(it.price())
+                            .buyerNick(o.buyerLoginId())
+                            .paidAt(o.createTime())
+                            .build());
+                }
+            }
+            if (orders.size() < 20) {
+                break;
+            }
+        }
+        log.info("[1688] pullOrders since={} 拉到 {} 条明细", since, out.size());
+        return out;
     }
 
     @Override
     public void pushShipment(String channelOrderNo, String carrier, String trackingNo) {
-        log.warn("[1688] pushShipment 不支持（无交易 API 权限，需服务市场 ISV）orderNo={}", channelOrderNo);
-        throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 发货回传不支持：交易 API 需服务市场 ISV 授权");
+        ChannelShop shop = enabledShop();
+        AliClient c = client(shop);
+        String token = accessToken(shop);
+        // carrier(承运商名) → cpCode(物流公司 companyNo)：物流公司列表模糊匹配，匹配不到则直接把 carrier 当 cpCode
+        Map<String, String> companies = Ali1688OrderClient.logisticsCompanies(c, token);
+        String cpCode = null;
+        String name = carrier;
+        for (Map.Entry<String, String> e : companies.entrySet()) {
+            if (e.getKey().contains(carrier) || carrier.contains(e.getKey())) {
+                cpCode = e.getValue();
+                name = e.getKey();
+                break;
+            }
+        }
+        if (cpCode == null) {
+            cpCode = carrier;
+        }
+        Ali1688OrderClient.sendGoodsOffline(c, token, channelOrderNo, cpCode, name, trackingNo);
+        log.info("[1688] 发货 order={} cp={} mail={}", channelOrderNo, cpCode, trackingNo);
     }
 
     @Override
