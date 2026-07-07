@@ -10,6 +10,7 @@ import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.BookCatalogService;
 import com.tserp.channel.adapter.ali.Ali1688OrderClient;
 import com.tserp.channel.adapter.ali.Ali1688Properties;
+import com.tserp.channel.adapter.ali.Ali1688PublishForm;
 import com.tserp.channel.adapter.ali.Ali1688Schema;
 import com.tserp.channel.adapter.ali.AliClient;
 import com.tserp.channel.adapter.ali.BookCatPropMapper;
@@ -129,21 +130,80 @@ public class Alibaba1688Adapter implements ChannelAdapter {
 
     @Override
     public PublishResult publish(PublishCommand command) {
-        ChannelShop shop = enabledShop();
-        AliClient c = client(shop);
-        String token = accessToken(shop);
+        // 一键广播路径：按命令 + 全局默认配置组装 form，走统一 publishForm
         Long catId = props.getDefaultCategoryId();
         if (catId == null) {
             throw new BizException(ErrorCode.CHANNEL_API_ERROR,
                     "1688 建品缺默认类目（tserp.channel.ali1688.default-category-id 未配置）");
         }
+        Ali1688PublishForm form = new Ali1688PublishForm();
+        form.setCategoryId(catId);
+        form.setTitle(command.getTitle());
+        form.setConditionGrade(command.getConditionGrade());
+        form.setPrice(command.getPrice());
+        form.setQty(command.getQty());
+        form.setImages(command.getImages());
+        form.setSendAddressId(props.getSendAddressId());
+        form.setFreightTemplateId(props.getFreightTemplateId());
+        return publishForm(form, command.getIsbn13());
+    }
 
-        // 1) 图片银行：外部图 URL 1688 不收，须先传换 img/ibank 地址
+    /**
+     * 按可编辑 form 建品（1688 发布编辑器路径）。catProp 优先用 form 里编辑器改过的值，为空则按书目自动映射。
+     * 固定字段（报价/单位/起订量/货源/库存扣减/立即上架）由此写死；件重尺/发货地址等取 form（缺省回配置）。
+     */
+    public PublishResult publishForm(Ali1688PublishForm form, String isbn13) {
+        ChannelShop shop = enabledShop();
+        AliClient c = client(shop);
+        String token = accessToken(shop);
+        Long catId = form.getCategoryId() != null ? form.getCategoryId() : props.getDefaultCategoryId();
+        if (catId == null) {
+            throw new BizException(ErrorCode.CHANNEL_API_ERROR, "1688 建品缺类目");
+        }
+        // 类目属性 + 候选（候选供 CHK_BASIC_ONEOF 回退重试）
+        BookCatalog book = catalogService.matchByIsbn(isbn13).orElse(null);
+        Ali1688Schema.CategorySchema schema = fetchSchema(c, token, catId, "cbu");
+        Map<String, Object> catProp;
+        Map<String, List<Ali1688Schema.AttrOption>> candidates;
+        if (form.getCatProp() != null && !form.getCatProp().isEmpty()) {
+            catProp = form.getCatProp();
+            candidates = book != null ? BookCatPropMapper.build(schema, book, form.getConditionGrade()).candidates()
+                    : new LinkedHashMap<>();
+        } else if (book != null) {
+            BookCatPropMapper.Result mapped = BookCatPropMapper.build(schema, book, form.getConditionGrade());
+            catProp = mapped.catProp();
+            candidates = mapped.candidates();
+        } else {
+            catProp = new LinkedHashMap<>();
+            candidates = new LinkedHashMap<>();
+        }
+        // 图片银行
+        List<String> ibankUrls = uploadImages(c, token, form.getImages());
+        if (ibankUrls.isEmpty()) {
+            return PublishResult.builder().success(false).failReason("1688 建品失败：无可上传的商品主图").build();
+        }
+        Map<String, Object> formValues = buildFormValues(form, catProp, ibankUrls);
+        return addWithRetry(c, token, catId, formValues, candidates, isbn13);
+    }
+
+    /** 编辑器预填用：拉 schema + 按书目自动映射 catProp（含候选，供编辑器渲染选项）。 */
+    public BookCatPropMapper.Result resolveCatProp(long catId, String isbn13, String grade) {
+        ChannelShop shop = enabledShop();
+        AliClient c = client(shop);
+        String token = accessToken(shop);
+        BookCatalog book = catalogService.matchByIsbn(isbn13).orElse(null);
+        Ali1688Schema.CategorySchema schema = fetchSchema(c, token, catId, "cbu");
+        return book != null ? BookCatPropMapper.build(schema, book, grade)
+                : new BookCatPropMapper.Result(new LinkedHashMap<>(), new LinkedHashMap<>());
+    }
+
+    /** 下载我方图 → 传图片银行换 ibank 地址（≤5 张）。 */
+    private List<String> uploadImages(AliClient c, String token, List<String> images) {
         long albumId = props.getAlbumId() != null ? props.getAlbumId()
                 : c.createAlbum(token, "拾贝图书ERP素材");
-        List<String> ibankUrls = new ArrayList<>();
-        for (String url : command.getImages() == null ? List.<String>of() : command.getImages()) {
-            if (ibankUrls.size() >= 5) {
+        List<String> out = new ArrayList<>();
+        for (String url : images == null ? List.<String>of() : images) {
+            if (out.size() >= 5) {
                 break;
             }
             try {
@@ -153,72 +213,66 @@ public class Alibaba1688Adapter implements ChannelAdapter {
                 }
                 // TODO(BIZ): 图片银行只收 JPG/PNG，WebP 会 errorCode 32；如源图非 JPG/PNG，联调时加转码。
                 String name = "book-" + Math.abs(url.hashCode()) + ".jpg";
-                ibankUrls.add(c.uploadPhoto(token, name, Base64.getEncoder().encodeToString(bytes), albumId));
+                out.add(c.uploadPhoto(token, name, Base64.getEncoder().encodeToString(bytes), albumId));
             } catch (Exception e) {
                 log.warn("[1688] 图上传失败，跳过 {}：{}", url, e.getMessage());
             }
         }
-        if (ibankUrls.isEmpty()) {
-            return PublishResult.builder().success(false)
-                    .failReason("1688 建品失败：无可上传的商品主图").build();
-        }
+        return out;
+    }
 
-        // 2) 发布表单（二手书：单一固定价 → 单档阶梯价，MOQ 默认 1）
-        Map<String, Object> formValues = new LinkedHashMap<>();
-        formValues.put("title", clampTitle(command.getTitle()));
-        formValues.put("primaryPicture", Map.of("imageList", ibankUrls.stream()
-                .map(u -> Map.of("url", u)).toList()));
-        formValues.put("description", Map.of("detailList", List.of(Map.of(
-                "id", "0", "title", "图文详情", "content", buildDescriptionHtml(command, ibankUrls),
+    /** 组装建品 formValues：form 显式值 + 二手书固定字段 + catProp。 */
+    private Map<String, Object> buildFormValues(Ali1688PublishForm form, Map<String, Object> catProp, List<String> ibankUrls) {
+        Map<String, Object> fv = new LinkedHashMap<>();
+        fv.put("title", clampTitle(form.getTitle()));
+        fv.put("primaryPicture", Map.of("imageList", ibankUrls.stream().map(u -> Map.of("url", u)).toList()));
+        fv.put("description", Map.of("detailList", List.of(Map.of(
+                "id", "0", "title", "图文详情",
+                "content", buildDescriptionHtml(form.getTitle(), form.getConditionGrade(), ibankUrls),
                 "isRequired", true))));
-        formValues.put("quotationType", Map.of("value", 2)); // 按数量报价（阶梯价）
-        formValues.put("priceRange", List.of(Map.of(
-                "pricerange_beginAmount", 1,
-                "pricerange_price", command.getPrice() != null ? command.getPrice() : BigDecimal.ZERO)));
-        formValues.put("beginAmount", props.getDefaultMoq());
-        formValues.put("cbuUnit", Map.of("unit", props.getUnit()));
-        formValues.put("upshelfTime", Map.of("value", 1));      // 立即上架
-        formValues.put("onlineTrade", Map.of("value", 17410));  // 支持网上订购
-        formValues.put("invReduce", Map.of("value", "1"));      // 下单扣减库存
-        formValues.put("supplyType", List.of(1));               // 现货
-        if (command.getQty() > 0) {
-            formValues.put("totalSales", command.getQty());     // 可售总量
+        // 固定字段（二手书）
+        fv.put("quotationType", Map.of("value", 2)); // 按数量报价
+        fv.put("priceRange", List.of(Map.of("pricerange_beginAmount", 1,
+                "pricerange_price", form.getPrice() != null ? form.getPrice() : BigDecimal.ZERO)));
+        fv.put("beginAmount", props.getDefaultMoq());
+        fv.put("cbuUnit", Map.of("unit", props.getUnit()));
+        fv.put("upshelfTime", Map.of("value", 1));
+        fv.put("onlineTrade", Map.of("value", 17410));
+        fv.put("invReduce", Map.of("value", "1"));
+        fv.put("supplyType", List.of(1));
+        if (form.getQty() != null && form.getQty() > 0) {
+            fv.put("totalSales", form.getQty());
         }
-        if (props.getSendAddressId() != null) {
-            formValues.put("cbuSendAddress", Map.of("value", props.getSendAddressId()));
+        if (form.getSendAddressId() != null) {
+            fv.put("cbuSendAddress", Map.of("value", form.getSendAddressId()));
         }
-        formValues.put("freight", props.getFreightTemplateId() != null
-                ? Map.of("freightType", "T", "freightId", props.getFreightTemplateId(), "isNeedWeight", false)
+        fv.put("freight", form.getFreightTemplateId() != null
+                ? Map.of("freightType", "T", "freightId", form.getFreightTemplateId(), "isNeedWeight", false)
                 : Map.of("freightType", "C"));
-        // 件重尺（官方物流类目必填）：二手书默认重量+尺寸，offer 级（单品无变体）
-        int wg = props.getDefaultWeightG();
-        int l = props.getDefaultLengthCm();
-        int w = props.getDefaultWidthCm();
-        int h = props.getDefaultHeightCm();
+        if (form.getDeliveryTime() != null) {
+            fv.put("deliveryTime", Map.of("value", form.getDeliveryTime()));
+        }
+        // 件重尺（form 优先，缺省回配置）
+        int wg = form.getWeightG() != null ? form.getWeightG() : props.getDefaultWeightG();
+        int l = form.getLengthCm() != null ? form.getLengthCm() : props.getDefaultLengthCm();
+        int w = form.getWidthCm() != null ? form.getWidthCm() : props.getDefaultWidthCm();
+        int h = form.getHeightCm() != null ? form.getHeightCm() : props.getDefaultHeightCm();
         Map<String, Object> dimsFull = new LinkedHashMap<>();
         dimsFull.put("length", l);
         dimsFull.put("width", w);
         dimsFull.put("height", h);
         dimsFull.put("weight", wg);
         dimsFull.put("volume", l * w * h);
-        formValues.put("officialLogistics", Map.of("showLogisticsCategory", "offer", "offerInfo", dimsFull));
-        // 全字段发布：拉叶子类目 schema → 按书目元数据填 catProp（必填属性兜底候选，被拒时回退重试）
-        BookCatalog book = catalogService.matchByIsbn(command.getIsbn13()).orElse(null);
-        Map<String, List<Ali1688Schema.AttrOption>> candidates = Map.of();
-        if (book != null) {
-            Ali1688Schema.CategorySchema schema = fetchSchema(c, token, catId, "cbu");
-            BookCatPropMapper.Result mapped = BookCatPropMapper.build(schema, book, command.getConditionGrade());
-            if (!mapped.catProp().isEmpty()) {
-                formValues.put("catProp", mapped.catProp());
-                candidates = mapped.candidates();
-            }
-            log.info("[1688] 类目 {} 填 catProp {} 项（必填 {}）", catId, mapped.catProp().size(),
-                    schema.requiredCatProps().size());
-        } else {
-            log.warn("[1688] 书目主表无 {} 记录，跳过类目属性填充（必填属性缺失可能被拒）", command.getIsbn13());
+        fv.put("officialLogistics", Map.of("showLogisticsCategory", "offer", "offerInfo", dimsFull));
+        if (catProp != null && !catProp.isEmpty()) {
+            fv.put("catProp", new LinkedHashMap<>(catProp));
         }
+        return fv;
+    }
 
-        // 提交建品：catProp 某些值可能被拒（CHK_BASIC_ONEOF），按候选有序回退重试（最多 6 次）
+    /** 提交建品 add，catProp 被拒（CHK_BASIC_ONEOF）按候选回退重试（≤6 次）；解析 offerId。 */
+    private PublishResult addWithRetry(AliClient c, String token, long catId, Map<String, Object> formValues,
+                                       Map<String, List<Ali1688Schema.AttrOption>> candidates, String isbn13) {
         Map<String, Object> systemParam = Map.of("catId", catId, "contextPath", "/popular");
         JSONObject result = null;
         Map<String, Integer> catIdx = new LinkedHashMap<>();
@@ -235,7 +289,7 @@ public class Alibaba1688Adapter implements ChannelAdapter {
                 break;
             }
             if (!advanceRejected(result, formValues, candidates, catIdx)) {
-                break; // 无候选可回退
+                break;
             }
         }
         if (result == null || !result.getBool("success", false)) {
@@ -244,7 +298,6 @@ public class Alibaba1688Adapter implements ChannelAdapter {
                     result.getStr("bizCode", result.getStr("errorCode", "未知错误"))));
             return PublishResult.builder().success(false).failReason("1688 建品失败：" + msg).build();
         }
-        // bizData 可能是 JSON 串或 { dataJson }
         Object bizRaw = result.get("bizData");
         String bizStr = bizRaw instanceof JSONObject bo ? bo.getStr("dataJson", "{}") : String.valueOf(bizRaw);
         JSONObject data = JSONUtil.parseObj(StrUtil.isBlank(bizStr) ? "{}" : bizStr);
@@ -252,7 +305,7 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         if (offerId == null) {
             return PublishResult.builder().success(false).failReason("1688 建品返回无 itemId/offerId").build();
         }
-        log.info("[1688] 建品成功 offerId={} isbn={}", offerId, command.getIsbn13());
+        log.info("[1688] 建品成功 offerId={} isbn={}", offerId, isbn13);
         return PublishResult.builder().success(true).channelItemId(String.valueOf(offerId)).build();
     }
 
@@ -525,11 +578,11 @@ public class Alibaba1688Adapter implements ChannelAdapter {
     }
 
     /** 图文详情 HTML：只放 ibank 图（详情 HTML 不收外链/data URL）。 */
-    private static String buildDescriptionHtml(PublishCommand cmd, List<String> ibankUrls) {
+    private static String buildDescriptionHtml(String title, String conditionGrade, List<String> ibankUrls) {
         StringBuilder sb = new StringBuilder();
-        sb.append("<p>").append(esc(cmd.getTitle())).append("</p>");
-        if (StrUtil.isNotBlank(cmd.getConditionGrade())) {
-            sb.append("<p>品相：").append(esc(cmd.getConditionGrade())).append("</p>");
+        sb.append("<p>").append(esc(title)).append("</p>");
+        if (StrUtil.isNotBlank(conditionGrade)) {
+            sb.append("<p>品相：").append(esc(conditionGrade)).append("</p>");
         }
         for (String u : ibankUrls) {
             String abs = u.startsWith("http") ? u : "https://cbu01.alicdn.com/" + u;

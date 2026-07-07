@@ -30,6 +30,36 @@ import java.util.Map;
 public class Ali1688OAuthController {
 
     private final Alibaba1688Adapter adapter;
+    private final com.tserp.channel.service.Ali1688PublishService publishService;
+
+    @Operation(summary = "发布编辑器预填", description = "按书目+模式预填全部 1688 字段(form)+类目 schema 元数据(schema)，供编辑器渲染")
+    @GetMapping("/api/admin/system/shop/ali1688/publish-form")
+    public Result<Map<String, Object>> publishForm(
+            @RequestParam String isbn13,
+            @RequestParam String mode,
+            @RequestParam(required = false) String grade,
+            @RequestParam(required = false) Long bookItemId,
+            @RequestParam(required = false) Long catId) {
+        com.tserp.channel.adapter.ali.Ali1688PublishForm form =
+                publishService.resolveForm(isbn13, mode, grade, bookItemId, catId);
+        Object schema = form.getCategoryId() != null ? publishService.schema(form.getCategoryId()) : Map.of();
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("form", form);
+        out.put("schema", schema);
+        return Result.ok(out);
+    }
+
+    @Operation(summary = "发布到1688", description = "编辑器提交：记住类目/字段→建品→建 Listing。body: isbn13/mode/grade/bookItemId/form")
+    @PostMapping("/api/admin/system/shop/ali1688/publish")
+    public Result<com.tserp.channel.adapter.PublishResult> publish(@RequestBody Map<String, Object> body) {
+        String isbn13 = String.valueOf(body.get("isbn13"));
+        String mode = String.valueOf(body.get("mode"));
+        String grade = body.get("grade") == null ? null : String.valueOf(body.get("grade"));
+        Long bookItemId = body.get("bookItemId") == null ? null : Long.valueOf(String.valueOf(body.get("bookItemId")));
+        com.tserp.channel.adapter.ali.Ali1688PublishForm form = cn.hutool.json.JSONUtil.toBean(
+                cn.hutool.json.JSONUtil.toJsonStr(body.get("form")), com.tserp.channel.adapter.ali.Ali1688PublishForm.class);
+        return Result.ok(publishService.publish(isbn13, mode, grade, bookItemId, form));
+    }
 
     @Operation(summary = "取 1688 授权跳转 URL", description = "管理端点此打开 1688 授权页；授权后自动回跳落 token")
     @GetMapping("/api/admin/system/shop/ali1688/authorize-url")
