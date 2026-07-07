@@ -33,7 +33,10 @@ export function listShops() {
   return request<ShopRow[]>({ url: '/api/admin/system/shop/list', method: 'get' })
 }
 
-export function saveShop(id: number, data: { appKey?: string; appSecret?: string; enabled?: boolean }) {
+export function saveShop(
+  id: number,
+  data: { appKey?: string; appSecret?: string; accessToken?: string; refreshToken?: string; enabled?: boolean },
+) {
   return request<void>({ url: `/api/admin/system/shop/${id}/save`, method: 'post', data })
 }
 

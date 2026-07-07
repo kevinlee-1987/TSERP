@@ -49,7 +49,7 @@ public class ShopServiceImpl implements ShopService {
     }
 
     @Override
-    public void save(Long id, String appKey, String appSecret, Boolean enabled) {
+    public void save(Long id, String appKey, String appSecret, String accessToken, String refreshToken, Boolean enabled) {
         ChannelShop shop = shopMapper.selectById(id);
         if (shop == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "店铺不存在");
@@ -60,6 +60,17 @@ public class ShopServiceImpl implements ShopService {
         if (CharSequenceUtil.isNotBlank(appSecret)) {
             // 秘钥 AES 加密入库（硬性约束5）
             shop.setAppSecretEnc(aesCipher.encrypt(appSecret));
+        }
+        // 商家自用/自研应用：控制台直接拿的 access_token 粘贴录入（AES 加密）。
+        // 永久令牌无需自动刷新 → 过期时间置远期，既让列表显示「已授权」，又让刷新任务跳过（不在 N 天窗口内）。
+        if (CharSequenceUtil.isNotBlank(accessToken)) {
+            shop.setAccessTokenEnc(aesCipher.encrypt(accessToken));
+            if (shop.getTokenExpireAt() == null) {
+                shop.setTokenExpireAt(LocalDateTime.now().plusYears(100));
+            }
+        }
+        if (CharSequenceUtil.isNotBlank(refreshToken)) {
+            shop.setRefreshTokenEnc(aesCipher.encrypt(refreshToken));
         }
         if (enabled != null) {
             shop.setEnabled(enabled ? 1 : 0);

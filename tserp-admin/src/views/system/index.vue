@@ -107,14 +107,14 @@ async function doDeleteUser(row: SysUserRow) {
 // ---- 店铺授权 ----
 const shops = ref<ShopRow[]>([])
 const shopDialog = ref(false)
-const shopForm = reactive({ id: 0, shopName: '', appKey: '', appSecret: '', enabled: true })
+const shopForm = reactive({ id: 0, shopName: '', appKey: '', appSecret: '', accessToken: '', enabled: true })
 
 async function loadShops() {
   shops.value = await listShops()
 }
 
 function openShop(row: ShopRow) {
-  Object.assign(shopForm, { id: row.id, shopName: row.shopName, appKey: '', appSecret: '', enabled: row.enabled })
+  Object.assign(shopForm, { id: row.id, shopName: row.shopName, appKey: '', appSecret: '', accessToken: '', enabled: row.enabled })
   shopDialog.value = true
 }
 
@@ -122,6 +122,7 @@ async function doSaveShop() {
   await saveShop(shopForm.id, {
     appKey: shopForm.appKey || undefined,
     appSecret: shopForm.appSecret || undefined,
+    accessToken: shopForm.accessToken || undefined,
     enabled: shopForm.enabled,
   })
   ElMessage.success('已保存（secret 加密存储）')
@@ -349,6 +350,14 @@ onMounted(async () => {
       <el-form-item label="AppKey"><el-input v-model="shopForm.appKey" placeholder="留空则不修改" /></el-form-item>
       <el-form-item label="AppSecret">
         <el-input v-model="shopForm.appSecret" type="password" show-password placeholder="留空则不修改，保存后加密存储" />
+      </el-form-item>
+      <el-form-item label="永久令牌">
+        <el-input
+          v-model="shopForm.accessToken"
+          type="password"
+          show-password
+          placeholder="商家自研/自用应用：控制台拿的 access_token，粘贴即用（加密存储）"
+        />
       </el-form-item>
       <el-form-item label="启用"><el-switch v-model="shopForm.enabled" /></el-form-item>
     </el-form>

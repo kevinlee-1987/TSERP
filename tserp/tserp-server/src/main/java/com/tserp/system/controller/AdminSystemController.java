@@ -51,6 +51,8 @@ public class AdminSystemController {
         shopService.save(id,
                 (String) body.get("appKey"),
                 (String) body.get("appSecret"),
+                (String) body.get("accessToken"),
+                (String) body.get("refreshToken"),
                 body.get("enabled") == null ? null : Boolean.valueOf(String.valueOf(body.get("enabled"))));
         return Result.ok();
     }
