@@ -36,6 +36,15 @@ public class Ali1688OAuthController {
         return Result.ok(Map.of("url", url));
     }
 
+    @Operation(summary = "测试拉订单", description = "宽时间窗拉单验证令牌/联调；days=回溯天数")
+    @GetMapping("/api/admin/system/shop/ali1688/test-orders")
+    public Result<Map<String, Object>> testOrders(@RequestParam(defaultValue = "7") int days) {
+        List<com.tserp.channel.adapter.ChannelOrderDTO> orders =
+                adapter.pullOrders(LocalDateTime.now().minusDays(days));
+        return Result.ok(Map.of("count", orders.size(),
+                "sample", orders.stream().limit(10).toList()));
+    }
+
     @Operation(summary = "搜 1688 叶子类目", description = "按关键字(旧书/二手书/图书)搜类目，拿 categoryId 配 default-category-id")
     @GetMapping("/api/admin/system/shop/ali1688/categories")
     public Result<List<Map<String, Object>>> categories(@RequestParam String keyword) {
