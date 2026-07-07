@@ -120,9 +120,8 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             c.setIsbn13(isbn13);
         }
 
-        // 书名占位符（(待建档)/待补全/空）可被孔网真实书名覆盖；其余字段 fill-if-blank，尊重 Juhe/人工已有值
-        boolean titlePlaceholder = CharSequenceUtil.isBlank(c.getTitle())
-                || c.getTitle().contains("待建档") || c.getTitle().contains("待补全");
+        // 书名占位符（(待建档)/待补全/全问号???/空）可被孔网真实书名覆盖；其余字段 fill-if-blank，尊重 Juhe/人工已有值
+        boolean titlePlaceholder = isPlaceholderTitle(c.getTitle());
         if (titlePlaceholder && CharSequenceUtil.isNotBlank(meta.title())) {
             c.setTitle(meta.title());
         }
@@ -151,8 +150,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             c.setCoverUrl(resolveCover(meta.coverUrl(), isbn13));
         }
 
-        boolean hasRealTitle = CharSequenceUtil.isNotBlank(c.getTitle())
-                && !c.getTitle().contains("待建档") && !c.getTitle().contains("待补全");
+        boolean hasRealTitle = !isPlaceholderTitle(c.getTitle());
         if (isNew) {
             c.setSource(CatalogSource.KONGFZ.getCode());
             c.setStatus(hasRealTitle ? CatalogStatus.NORMAL.getCode() : CatalogStatus.PENDING.getCode());
@@ -170,6 +168,17 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             catalogMapper.updateById(c);
         }
         log.info("孔网补全 isbn={} title={} cover={}", isbn13, c.getTitle(), CharSequenceUtil.isNotBlank(c.getCoverUrl()));
+    }
+
+    /** 书名是否占位符：空 / (待建档) / 待补全 / 全问号(???，流式导入占位)。 */
+    private static boolean isPlaceholderTitle(String title) {
+        if (CharSequenceUtil.isBlank(title)) {
+            return true;
+        }
+        if (title.contains("待建档") || title.contains("待补全")) {
+            return true;
+        }
+        return title.replace("?", "").replace("？", "").trim().isEmpty();
     }
 
     /**

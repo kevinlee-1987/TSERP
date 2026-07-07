@@ -42,8 +42,11 @@ class BookCatalogImportTest {
     @Mock
     private JuheClient juheClient;
 
+    @Mock
+    private com.tserp.infra.storage.FileStorage fileStorage;
+
     private BookCatalogServiceImpl service() {
-        return new BookCatalogServiceImpl(catalogMapper, juheClient);
+        return new BookCatalogServiceImpl(catalogMapper, juheClient, fileStorage);
     }
 
     private IsbnImportReq.Item item(String isbn, String title) {
