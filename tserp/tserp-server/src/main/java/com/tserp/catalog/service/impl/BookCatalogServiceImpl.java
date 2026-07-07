@@ -54,6 +54,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     private final JuheClient juheClient;
     private final com.tserp.infra.storage.FileStorage fileStorage;
     private final org.apache.ibatis.session.SqlSessionFactory sqlSessionFactory;
+    private final com.tserp.pricing.mapper.PriceSnapshotMapper priceSnapshotMapper;
 
     @Override
     public Optional<BookCatalog> matchByIsbn(String isbn13) {
@@ -503,9 +504,26 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     }
 
     private PageVO<CatalogVO> toPageVO(Page<BookCatalog> page) {
-        return new PageVO<>(
-                page.getRecords().stream().map(this::toVO).toList(),
-                page.getTotal(), page.getCurrent(), page.getSize());
+        List<CatalogVO> vos = page.getRecords().stream().map(this::toVO).toList();
+        // 批量补最新孔网价快照
+        List<String> isbns = vos.stream().map(CatalogVO::getIsbn13)
+                .filter(CharSequenceUtil::isNotBlank).distinct().toList();
+        if (!isbns.isEmpty()) {
+            Map<String, com.tserp.pricing.entity.PriceSnapshot> priceMap = priceSnapshotMapper.latestByIsbns(isbns)
+                    .stream().collect(Collectors.toMap(com.tserp.pricing.entity.PriceSnapshot::getIsbn13,
+                            p -> p, (a, b) -> a));
+            for (CatalogVO vo : vos) {
+                com.tserp.pricing.entity.PriceSnapshot p = priceMap.get(vo.getIsbn13());
+                if (p != null) {
+                    vo.setPriceMin(p.getMinPrice());
+                    vo.setPriceMedian(p.getMedianPrice());
+                    vo.setPriceMax(p.getMaxPrice());
+                    vo.setOnSaleCount(p.getOnSaleCount());
+                    vo.setPricedAt(p.getCapturedAt());
+                }
+            }
+        }
+        return new PageVO<>(vos, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     private CatalogVO toVO(BookCatalog c) {

@@ -48,8 +48,11 @@ class BookCatalogImportTest {
     @Mock
     private org.apache.ibatis.session.SqlSessionFactory sqlSessionFactory;
 
+    @Mock
+    private com.tserp.pricing.mapper.PriceSnapshotMapper priceSnapshotMapper;
+
     private BookCatalogServiceImpl service() {
-        return new BookCatalogServiceImpl(catalogMapper, juheClient, fileStorage, sqlSessionFactory);
+        return new BookCatalogServiceImpl(catalogMapper, juheClient, fileStorage, sqlSessionFactory, priceSnapshotMapper);
     }
 
     private IsbnImportReq.Item item(String isbn, String title) {

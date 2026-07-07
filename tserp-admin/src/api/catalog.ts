@@ -18,6 +18,11 @@ export interface CatalogVO {
   summary?: string
   source: string
   status: string
+  priceMin?: number
+  priceMedian?: number
+  priceMax?: number
+  onSaleCount?: number
+  pricedAt?: string
 }
 
 export interface CatalogSaveRequest {

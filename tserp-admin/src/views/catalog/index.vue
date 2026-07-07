@@ -232,6 +232,15 @@ onMounted(load)
       <el-table-column label="原定价" width="90" align="right">
         <template #default="{ row }">{{ row.origPrice != null ? `¥${row.origPrice}` : '—' }}</template>
       </el-table-column>
+      <el-table-column label="孔网价(低/中/高)" width="150" align="right">
+        <template #default="{ row }">
+          <span v-if="row.priceMin != null">¥{{ row.priceMin }} / {{ row.priceMedian }} / {{ row.priceMax }}</span>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="在售" width="70" align="center">
+        <template #default="{ row }">{{ row.onSaleCount ?? '—' }}</template>
+      </el-table-column>
       <el-table-column label="简介" width="66" align="center">
         <template #default="{ row }">{{ row.summary ? '有' : '缺' }}</template>
       </el-table-column>
