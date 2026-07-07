@@ -121,8 +121,9 @@ public class BookCatalogServiceImpl implements BookCatalogService {
         }
 
         // 书名占位符（(待建档)/待补全/全问号???/空）可被孔网真实书名覆盖；其余字段 fill-if-blank，尊重 Juhe/人工已有值
+        // 防护：孔网搜索页 DOM 抓取易误抓 UI 标签（分类筛选/搜索结果…），命中黑名单的标题一律不写
         boolean titlePlaceholder = isPlaceholderTitle(c.getTitle());
-        if (titlePlaceholder && CharSequenceUtil.isNotBlank(meta.title())) {
+        if (titlePlaceholder && CharSequenceUtil.isNotBlank(meta.title()) && !isJunkTitle(meta.title())) {
             c.setTitle(meta.title());
         }
         if (CharSequenceUtil.isBlank(c.getAuthor()) && CharSequenceUtil.isNotBlank(meta.author())) {
@@ -168,6 +169,21 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             catalogMapper.updateById(c);
         }
         log.info("孔网补全 isbn={} title={} cover={}", isbn13, c.getTitle(), CharSequenceUtil.isNotBlank(c.getCoverUrl()));
+    }
+
+    /** 孔网搜索页 DOM 易误抓的 UI 标签黑名单——命中即视为垃圾标题，不写库。 */
+    private static final String[] JUNK_TITLE = {
+            "分类筛选", "搜索结果", "筛选", "排序", "共找到", "相关商品",
+            "全部分类", "价格区间", "综合排序", "孔夫子旧书网"
+    };
+
+    private static boolean isJunkTitle(String title) {
+        for (String j : JUNK_TITLE) {
+            if (title.contains(j)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 书名是否占位符：空 / (待建档) / 待补全 / 全问号(???，流式导入占位)。 */
