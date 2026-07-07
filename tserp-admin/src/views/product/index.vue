@@ -16,6 +16,7 @@ import {
 } from '@/api/listing'
 import { listStockItems, type ItemDetail } from '@/api/stock'
 import { CHANNEL, CONDITION_GRADE } from '@/utils/enums'
+import Publish1688Drawer from '@/components/Publish1688Drawer.vue'
 
 const LISTING_STATUS: Record<string, { label: string; type?: 'success' | 'warning' | 'danger' | 'info' | 'primary' }> = {
   DRAFT: { label: '草稿', type: 'info' },
@@ -42,6 +43,14 @@ const form = reactive({
 })
 const singleItems = ref<ItemDetail[]>([])
 const publishing = ref(false)
+
+// 1688 发布编辑器
+const drawer1688 = ref(false)
+function open1688() {
+  if (!selected.value) return ElMessage.warning('请先选书')
+  if (form.mode === 'SINGLE' && !form.bookItemId) return ElMessage.warning('SINGLE 请先选具体一册')
+  drawer1688.value = true
+}
 
 const titlePreview = computed(() => {
   if (!selected.value) return ''
@@ -279,6 +288,7 @@ onMounted(async () => {
                 <el-button type="primary" size="large" :loading="publishing" @click="doPublish">
                   发布上架{{ form.mode === 'AGGR' ? `（自动带 qty=${selected.inStockCount}）` : '' }}
                 </el-button>
+                <el-button size="large" @click="open1688">发布到 1688（编辑器）</el-button>
               </el-form-item>
             </el-form>
           </el-card>
@@ -387,6 +397,16 @@ onMounted(async () => {
       </el-col>
     </el-row>
   </el-dialog>
+
+  <Publish1688Drawer
+    v-if="selected"
+    v-model="drawer1688"
+    :isbn13="selected.isbn13"
+    :mode="form.mode"
+    :grade="selected.conditionGrade"
+    :book-item-id="form.mode === 'SINGLE' ? form.bookItemId : undefined"
+    @published="loadPending"
+  />
 </template>
 
 <style scoped>
