@@ -28,8 +28,12 @@ public interface BookCatalogService {
     /** 只查本地书名（库存视图等展示用），不触发第三方补全与待建档 */
     Optional<String> matchTitleOnly(String isbn13);
 
-    /** 分页查询（可按 ISBN/书名模糊、状态过滤） */
-    PageVO<CatalogVO> page(long current, long size, String keyword, String status);
+    /**
+     * 分页查询（可按 ISBN/书名模糊、状态、补全状态过滤）。
+     *
+     * @param filled null=全部；true=已补全(书名非占位)；false=待补全(??? / 待补全 / (待建档) / 空)
+     */
+    PageVO<CatalogVO> page(long current, long size, String keyword, String status, Boolean filled);
 
     /** 新增/编辑；待建档记录人工补全后自动转 normal */
     Long save(CatalogSaveRequest req);

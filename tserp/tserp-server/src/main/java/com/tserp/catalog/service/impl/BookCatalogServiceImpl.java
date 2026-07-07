@@ -425,15 +425,27 @@ public class BookCatalogServiceImpl implements BookCatalogService {
         return c;
     }
 
+    private static final List<String> TITLE_PLACEHOLDERS = List.of("???", "待补全", "(待建档)");
+
     @Override
-    public PageVO<CatalogVO> page(long current, long size, String keyword, String status) {
+    public PageVO<CatalogVO> page(long current, long size, String keyword, String status, Boolean filled) {
         LambdaQueryWrapper<BookCatalog> wrapper = Wrappers.<BookCatalog>lambdaQuery()
                 .eq(CharSequenceUtil.isNotBlank(status), BookCatalog::getStatus, status)
                 .and(CharSequenceUtil.isNotBlank(keyword), w -> w
                         .eq(BookCatalog::getIsbn13, keyword)
                         .or().like(BookCatalog::getTitle, keyword)
-                        .or().like(BookCatalog::getAuthor, keyword))
-                .orderByDesc(BookCatalog::getId);
+                        .or().like(BookCatalog::getAuthor, keyword));
+        // 补全状态：书名是否占位
+        if (Boolean.TRUE.equals(filled)) {
+            wrapper.isNotNull(BookCatalog::getTitle)
+                    .ne(BookCatalog::getTitle, "")
+                    .notIn(BookCatalog::getTitle, TITLE_PLACEHOLDERS);
+        } else if (Boolean.FALSE.equals(filled)) {
+            wrapper.and(w -> w.in(BookCatalog::getTitle, TITLE_PLACEHOLDERS)
+                    .or().isNull(BookCatalog::getTitle)
+                    .or().eq(BookCatalog::getTitle, ""));
+        }
+        wrapper.orderByDesc(BookCatalog::getId);
         Page<BookCatalog> page = catalogMapper.selectPage(new Page<>(current, size), wrapper);
         return toPageVO(page);
     }
@@ -487,7 +499,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
 
     @Override
     public PageVO<CatalogVO> pendingPage(long current, long size) {
-        return page(current, size, null, CatalogStatus.PENDING.getCode());
+        return page(current, size, null, CatalogStatus.PENDING.getCode(), null);
     }
 
     private PageVO<CatalogVO> toPageVO(Page<BookCatalog> page) {

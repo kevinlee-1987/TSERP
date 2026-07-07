@@ -31,7 +31,7 @@ const SOURCE: Record<string, string> = {
 const rows = ref<CatalogVO[]>([])
 const total = ref(0)
 const loading = ref(false)
-const query = reactive({ current: 1, size: 20, keyword: '', status: '' })
+const query = reactive({ current: 1, size: 20, keyword: '', status: '', filled: '' })
 
 const drawer = ref(false)
 const saving = ref(false)
@@ -43,9 +43,11 @@ async function load() {
   loading.value = true
   try {
     const page = await pageCatalog({
-      ...query,
+      current: query.current,
+      size: query.size,
       keyword: query.keyword || undefined,
       status: query.status || undefined,
+      filled: query.filled === '' ? undefined : query.filled === 'true',
     })
     rows.value = page.records
     total.value = page.total
@@ -178,6 +180,10 @@ onMounted(load)
       <el-input v-model="query.keyword" placeholder="ISBN / 书名 / 作者" clearable style="width: 240px" @keyup.enter="load" />
       <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 130px" @change="load">
         <el-option v-for="(item, code) in STATUS" :key="code" :label="item.label" :value="code" />
+      </el-select>
+      <el-select v-model="query.filled" placeholder="补全状态" clearable style="width: 130px" @change="load">
+        <el-option label="已补全" value="true" />
+        <el-option label="待补全" value="false" />
       </el-select>
       <el-button @click="load">查询</el-button>
       <el-button type="primary" @click="importVisible = true">批量导入 ISBN</el-button>

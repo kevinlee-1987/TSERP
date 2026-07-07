@@ -41,6 +41,7 @@ export function pageCatalog(params: {
   size: number
   keyword?: string
   status?: string
+  filled?: boolean
 }) {
   return request<Page<CatalogVO>>({ url: '/api/admin/catalog/page', method: 'get', params })
 }

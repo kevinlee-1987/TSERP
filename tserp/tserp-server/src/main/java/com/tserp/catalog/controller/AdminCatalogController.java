@@ -48,14 +48,15 @@ public class AdminCatalogController {
         return Result.ok(copywritingService.channelTitleDraft(id, channel));
     }
 
-    @Operation(summary = "分页查询", description = "keyword 匹配 ISBN(精确)/书名/作者(模糊)")
+    @Operation(summary = "分页查询", description = "keyword 匹配 ISBN(精确)/书名/作者(模糊)；filled=补全状态(true已补全/false待补全)")
     @GetMapping("/page")
     public Result<PageVO<CatalogVO>> page(
             @RequestParam(defaultValue = "1") long current,
             @RequestParam(defaultValue = "20") long size,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String status) {
-        return Result.ok(catalogService.page(current, size, keyword, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean filled) {
+        return Result.ok(catalogService.page(current, size, keyword, status, filled));
     }
 
     @Operation(summary = "新增/编辑书目", description = "待建档记录人工补全后自动转正常")
