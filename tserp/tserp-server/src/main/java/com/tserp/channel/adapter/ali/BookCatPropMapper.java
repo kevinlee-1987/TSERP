@@ -67,8 +67,8 @@ public final class BookCatPropMapper {
             boolean hasOptions = !p.options().isEmpty();
 
             if (!hasOptions) {
-                // 可自定义文本属性：有书目值就填（30 字上限，1688 文本属性常见限制）
-                if (p.customizable() && StrUtil.isNotBlank(bookVal)) {
+                // 无候选文本/日期属性：可自定义 或 必填（如出版日期/书号/书名/出版社）→ 有书目值就填（30 字上限）
+                if ((p.customizable() || p.required()) && StrUtil.isNotBlank(bookVal)) {
                     catProp.put(p.name(), StrUtil.sub(bookVal, 0, 30));
                 }
                 continue;

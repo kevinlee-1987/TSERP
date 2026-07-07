@@ -190,6 +190,18 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         formValues.put("freight", props.getFreightTemplateId() != null
                 ? Map.of("freightType", "T", "freightId", props.getFreightTemplateId(), "isNeedWeight", false)
                 : Map.of("freightType", "C"));
+        // 件重尺（官方物流类目必填）：二手书默认重量+尺寸，offer 级（单品无变体）
+        int wg = props.getDefaultWeightG();
+        int l = props.getDefaultLengthCm();
+        int w = props.getDefaultWidthCm();
+        int h = props.getDefaultHeightCm();
+        Map<String, Object> dimsFull = new LinkedHashMap<>();
+        dimsFull.put("length", l);
+        dimsFull.put("width", w);
+        dimsFull.put("height", h);
+        dimsFull.put("weight", wg);
+        dimsFull.put("volume", l * w * h);
+        formValues.put("officialLogistics", Map.of("showLogisticsCategory", "offer", "offerInfo", dimsFull));
         // 全字段发布：拉叶子类目 schema → 按书目元数据填 catProp（必填属性兜底候选，被拒时回退重试）
         BookCatalog book = catalogService.matchByIsbn(command.getIsbn13()).orElse(null);
         Map<String, List<Ali1688Schema.AttrOption>> candidates = Map.of();
@@ -304,6 +316,28 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         return out;
     }
 
+    /**
+     * 联调诊断：发一本测试书（会在店铺产生**公开商品**）。设定类目/发货地址(持久化到配置)，
+     * 书名前加【测试】，取书目 cover 作图。返回 PublishResult（含 offerId / 失败原因）。
+     */
+    public PublishResult publishTest(String isbn13, BigDecimal price, long catId, Long sendAddressId, String imageUrl) {
+        props.setDefaultCategoryId(catId);
+        if (sendAddressId != null) {
+            props.setSendAddressId(sendAddressId);
+        }
+        BookCatalog book = catalogService.matchByIsbn(isbn13).orElse(null);
+        String title = book != null && StrUtil.isNotBlank(book.getTitle()) ? book.getTitle() : isbn13;
+        List<String> images = new ArrayList<>();
+        if (StrUtil.isNotBlank(imageUrl)) {
+            images.add(imageUrl);
+        } else if (book != null && StrUtil.isNotBlank(book.getCoverUrl())) {
+            images.add(book.getCoverUrl());
+        }
+        return publish(PublishCommand.builder()
+                .isbn13(isbn13).title("【测试】" + title).conditionGrade("P9")
+                .price(price).qty(1).images(images).build());
+    }
+
     /** 只读诊断：物流公司列表（companyName→companyNo）。验证发货接口鉴权，无副作用。 */
     public Map<String, String> logisticsCompaniesForTest() {
         ChannelShop shop = enabledShop();
@@ -386,6 +420,8 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         out.put("catId", catId);
         out.put("requiredFieldIds", s.requiredFieldIds());
         out.put("requiredCatPropCount", s.requiredCatProps().size());
+        out.put("sendAddresses", s.sendAddresses().stream()
+                .map(a -> Map.of("value", a.value(), "text", a.text() == null ? "" : a.text())).toList());
         out.put("catProps", propList);
         return out;
     }

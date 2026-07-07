@@ -30,7 +30,8 @@ public final class Ali1688Schema {
     }
 
     /** 类目发布规则。 */
-    public record CategorySchema(long catId, List<PropDef> catProps, List<String> requiredFieldIds) {
+    public record CategorySchema(long catId, List<PropDef> catProps, List<String> requiredFieldIds,
+                                 List<AttrOption> sendAddresses) {
         public List<PropDef> requiredCatProps() {
             return catProps.stream().filter(PropDef::required).toList();
         }
@@ -43,7 +44,7 @@ public final class Ali1688Schema {
     public static CategorySchema parse(long catId, JSONObject bizData) {
         JSONObject data = bizData == null ? null : bizData.getJSONObject("data");
         if (data == null) {
-            return new CategorySchema(catId, List.of(), List.of());
+            return new CategorySchema(catId, List.of(), List.of(), List.of());
         }
         List<PropDef> catProps = parseProps(fieldDataSource(data, "catProp"));
         List<String> requiredFieldIds = new ArrayList<>();
@@ -54,7 +55,21 @@ public final class Ali1688Schema {
                 requiredFieldIds.add(key);
             }
         }
-        return new CategorySchema(catId, catProps, requiredFieldIds);
+        return new CategorySchema(catId, catProps, requiredFieldIds, fieldOptions(data, "cbuSendAddress"));
+    }
+
+    /** 取某简单字段（如 cbuSendAddress 发货地址）的候选 [{value,text}]。 */
+    private static List<AttrOption> fieldOptions(JSONObject data, String key) {
+        List<AttrOption> out = new ArrayList<>();
+        JSONArray ds = fieldDataSource(data, key);
+        if (ds != null) {
+            for (Object o : ds) {
+                if (o instanceof JSONObject od && od.get("value") != null) {
+                    out.add(new AttrOption(od.get("value"), od.getStr("text")));
+                }
+            }
+        }
+        return out;
     }
 
     private static JSONArray fieldDataSource(JSONObject data, String propKey) {

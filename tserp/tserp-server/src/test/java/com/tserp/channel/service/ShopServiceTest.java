@@ -71,7 +71,7 @@ class ShopServiceTest {
         shop.setId(1L);
         when(shopMapper.selectById(1L)).thenReturn(shop);
 
-        service().save(1L, "key123456", "plain-secret", true);
+        service().save(1L, "key123456", "plain-secret", null, null, true);
 
         ArgumentCaptor<ChannelShop> captor = ArgumentCaptor.forClass(ChannelShop.class);
         verify(shopMapper).updateById(captor.capture());

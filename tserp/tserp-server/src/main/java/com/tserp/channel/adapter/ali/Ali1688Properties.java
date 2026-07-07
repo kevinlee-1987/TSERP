@@ -38,4 +38,10 @@ public class Ali1688Properties {
     private Long sendAddressId;
     /** 运费模板 ID（可空，缺省卖家承担运费）。 */
     private Long freightTemplateId;
+
+    /** 件重尺默认值（官方物流类目必填）：二手书默认 500g / 21×15×2 cm。 */
+    private int defaultWeightG = 500;
+    private int defaultLengthCm = 21;
+    private int defaultWidthCm = 15;
+    private int defaultHeightCm = 2;
 }

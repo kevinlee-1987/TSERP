@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,6 +36,17 @@ public class Ali1688OAuthController {
     public Result<Map<String, String>> authorizeUrl() {
         String url = adapter.buildAuthorizeUrl("tserp-" + System.currentTimeMillis());
         return Result.ok(Map.of("url", url));
+    }
+
+    @Operation(summary = "测试建品", description = "⚠️ 会在店铺产生公开商品！body: isbn13/price/catId/sendAddressId/imageUrl")
+    @PostMapping("/api/admin/system/shop/ali1688/test-publish")
+    public Result<com.tserp.channel.adapter.PublishResult> testPublish(@RequestBody Map<String, Object> body) {
+        String isbn = String.valueOf(body.get("isbn13"));
+        java.math.BigDecimal price = new java.math.BigDecimal(String.valueOf(body.getOrDefault("price", "9.90")));
+        long catId = Long.parseLong(String.valueOf(body.get("catId")));
+        Long sendAddr = body.get("sendAddressId") == null ? null : Long.valueOf(String.valueOf(body.get("sendAddressId")));
+        String img = body.get("imageUrl") == null ? null : String.valueOf(body.get("imageUrl"));
+        return Result.ok(adapter.publishTest(isbn, price, catId, sendAddr, img));
     }
 
     @Operation(summary = "测试物流公司列表", description = "只读；验证发货接口(同命名空间/令牌)鉴权，不产生发货副作用")
