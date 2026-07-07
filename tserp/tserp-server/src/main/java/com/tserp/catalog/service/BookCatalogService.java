@@ -61,4 +61,13 @@ public interface BookCatalogService {
      * 封面下载重托管到本地存储（避免孔网热链保护导致平台取图失败），失败兜底存原 URL。
      */
     void enrichFromKongfz(String isbn13, KongfzMeta meta);
+
+    /**
+     * Open Library 书目回填：流式读 TSV（extract-openlibrary-books.py 产出：
+     * isbn13/title/author/publisher/pubYear/pages/coverUrl），对已存在 ISBN 行 fill-if-blank 批量更新。
+     * 解决批量导入的 ??? 占位书名。封面用 OL 公开 CDN（无热链保护，平台可直取）。
+     *
+     * @return 处理行数
+     */
+    int enrichFromOpenLibrary(java.io.InputStream in);
 }

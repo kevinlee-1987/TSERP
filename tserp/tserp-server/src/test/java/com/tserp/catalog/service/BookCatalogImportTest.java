@@ -45,8 +45,11 @@ class BookCatalogImportTest {
     @Mock
     private com.tserp.infra.storage.FileStorage fileStorage;
 
+    @Mock
+    private org.apache.ibatis.session.SqlSessionFactory sqlSessionFactory;
+
     private BookCatalogServiceImpl service() {
-        return new BookCatalogServiceImpl(catalogMapper, juheClient, fileStorage);
+        return new BookCatalogServiceImpl(catalogMapper, juheClient, fileStorage, sqlSessionFactory);
     }
 
     private IsbnImportReq.Item item(String isbn, String title) {

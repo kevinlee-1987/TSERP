@@ -16,7 +16,8 @@ public enum CatalogSource {
     JUHE("juhe", "聚合数据"),
     MANUAL("manual", "人工"),
     AI("ai", "AI补全"),
-    IMPORT("import", "批量导入");
+    IMPORT("import", "批量导入"),
+    OPENLIBRARY("openlibrary", "Open Library");
 
     private final String code;
     private final String label;

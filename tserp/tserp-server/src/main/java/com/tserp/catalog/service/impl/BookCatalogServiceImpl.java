@@ -53,6 +53,7 @@ public class BookCatalogServiceImpl implements BookCatalogService {
     private final BookCatalogMapper catalogMapper;
     private final JuheClient juheClient;
     private final com.tserp.infra.storage.FileStorage fileStorage;
+    private final org.apache.ibatis.session.SqlSessionFactory sqlSessionFactory;
 
     @Override
     public Optional<BookCatalog> matchByIsbn(String isbn13) {
@@ -169,6 +170,51 @@ public class BookCatalogServiceImpl implements BookCatalogService {
             catalogMapper.updateById(c);
         }
         log.info("孔网补全 isbn={} title={} cover={}", isbn13, c.getTitle(), CharSequenceUtil.isNotBlank(c.getCoverUrl()));
+    }
+
+    @Override
+    public int enrichFromOpenLibrary(InputStream in) {
+        int processed = 0;
+        try (org.apache.ibatis.session.SqlSession batch =
+                     sqlSessionFactory.openSession(org.apache.ibatis.session.ExecutorType.BATCH);
+             BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            BookCatalogMapper mapper = batch.getMapper(BookCatalogMapper.class);
+            String line = r.readLine(); // 跳表头
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", -1);
+                if (p.length < 7 || p[0].length() != 13 || CharSequenceUtil.isBlank(p[1])) {
+                    continue;
+                }
+                com.tserp.catalog.dto.OlBookRow row = new com.tserp.catalog.dto.OlBookRow(
+                        p[0], p[1], blankToNull(p[2]), blankToNull(p[3]),
+                        parseIntOrNull(p[4]), parseIntOrNull(p[5]), blankToNull(p[6]));
+                mapper.enrichBlankFromOl(row);
+                if (++processed % 2000 == 0) {
+                    batch.flushStatements();
+                }
+            }
+            batch.flushStatements();
+            batch.commit();
+        } catch (IOException e) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "读取 OL 书目文件失败: " + e.getMessage());
+        }
+        log.info("OL 书目回填完成: 处理 {} 行", processed);
+        return processed;
+    }
+
+    private static String blankToNull(String s) {
+        return CharSequenceUtil.isBlank(s) ? null : s.trim();
+    }
+
+    private static Integer parseIntOrNull(String s) {
+        if (CharSequenceUtil.isBlank(s)) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** 孔网搜索页 DOM 易误抓的 UI 标签黑名单——命中即视为垃圾标题，不写库。 */

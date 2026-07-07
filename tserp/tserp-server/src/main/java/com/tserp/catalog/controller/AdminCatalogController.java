@@ -92,6 +92,15 @@ public class AdminCatalogController {
         return Result.ok(catalogService.importIsbnStream(file.getInputStream()));
     }
 
+    @Operation(summary = "Open Library 书目回填", description = "上传 extract-openlibrary-books.py 产出的 TSV，服务端流式 fill-if-blank 补书名/作者/出版社/年/封面")
+    @PostMapping(value = "/enrich-ol", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<java.util.Map<String, Object>> enrichOl(
+            @org.springframework.web.bind.annotation.RequestParam("file")
+            org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        int n = catalogService.enrichFromOpenLibrary(file.getInputStream());
+        return Result.ok(java.util.Map.of("processed", n));
+    }
+
     @Operation(summary = "待建档队列")
     @GetMapping("/pending")
     public Result<PageVO<CatalogVO>> pending(
