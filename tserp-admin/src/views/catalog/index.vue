@@ -192,14 +192,18 @@ onMounted(load)
     <el-table v-loading="loading" :data="rows" border style="width: 100%">
       <el-table-column label="封面" width="58" align="center">
         <template #default="{ row }">
-          <el-image
+          <el-popover
             v-if="row.coverUrl"
-            :src="row.coverUrl"
-            :preview-src-list="[row.coverUrl]"
-            fit="cover"
-            preview-teleported
-            style="width: 34px; height: 46px; border-radius: 3px"
-          />
+            placement="right"
+            trigger="hover"
+            :width="200"
+            :show-after="120"
+          >
+            <template #reference>
+              <img :src="row.coverUrl" class="cover-thumb" />
+            </template>
+            <img :src="row.coverUrl" class="cover-big" />
+          </el-popover>
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
@@ -358,6 +362,20 @@ onMounted(load)
 }
 .muted {
   color: #c0c4cc;
+}
+.cover-thumb {
+  width: 34px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+  margin: 0 auto;
+  cursor: zoom-in;
+}
+.cover-big {
+  width: 184px;
+  display: block;
+  border-radius: 4px;
 }
 .ai-row {
   margin-top: 6px;
