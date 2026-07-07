@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.MoveToInbox
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -42,6 +43,7 @@ private val MENUS = listOf(
     MenuEntry("收书", Icons.Filled.AddShoppingCart, "acquisition"),
     MenuEntry("分拣入库", Icons.Filled.MoveToInbox, "sorting"),
     MenuEntry("上架绑位", Icons.Filled.Place, "bind"),
+    MenuEntry("实拍上传", Icons.Filled.PhotoCamera, "photo"),
     MenuEntry("拣货", Icons.Filled.ShoppingCart, "pick"),
     MenuEntry("盘点", Icons.Filled.FactCheck),
     MenuEntry("移库", Icons.Filled.SwapHoriz, "move"),

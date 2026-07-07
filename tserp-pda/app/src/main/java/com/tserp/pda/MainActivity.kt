@@ -81,6 +81,9 @@ class MainActivity : ComponentActivity() {
                         composable("bind") {
                             com.tserp.pda.ui.bind.BindScreen(onBack = { navController.popBackStack() })
                         }
+                        composable("photo") {
+                            com.tserp.pda.ui.photo.PhotoScreen(onBack = { navController.popBackStack() })
+                        }
                         composable("pick") {
                             com.tserp.pda.ui.pick.PickScreen(onBack = { navController.popBackStack() })
                         }

@@ -1,10 +1,23 @@
 package com.tserp.pda.data.network
 
+import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Query
 
 interface ApiService {
+
+    /** 实拍图上传（一书一拍）：multipart；itemCode+requestId 走 query，files 走 part */
+    @Multipart
+    @POST("/api/pda/item/photos")
+    suspend fun uploadItemPhotos(
+        @Query("itemCode") itemCode: String,
+        @Query("requestId") requestId: String,
+        @Part files: List<MultipartBody.Part>,
+    ): ApiResult<Unit>
 
     @POST("/api/pda/auth/login")
     suspend fun login(@Body req: LoginRequest): ApiResult<LoginVO>
