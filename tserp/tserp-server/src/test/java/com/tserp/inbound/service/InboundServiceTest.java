@@ -83,6 +83,9 @@ class InboundServiceTest {
     @Mock
     private PurchaseService purchaseService;
 
+    @Mock
+    private com.tserp.inbound.service.RejectLogService rejectLogService;
+
     @InjectMocks
     private InboundServiceImpl inboundService;
 
@@ -132,7 +135,7 @@ class InboundServiceTest {
     }
 
     @Test
-    @DisplayName("REJECT/SCRAP: 不建实例不发码")
+    @DisplayName("REJECT/SCRAP: 不建实例不发码, 但入打回/报废台账(幂等)")
     void inboundRejectScrap() {
         InboundVO vo = inboundService.inbound(req("REJECT"), 9L);
 
@@ -140,6 +143,16 @@ class InboundServiceTest {
         verify(bookItemService, never()).create(any());
         verify(codeGenerator, never()).next();
         verify(purchaseService, never()).increaseActualQty(anyLong());
+
+        ArgumentCaptor<com.tserp.inbound.entity.RejectLog> captor =
+                ArgumentCaptor.forClass(com.tserp.inbound.entity.RejectLog.class);
+        verify(rejectLogService).record(captor.capture());
+        com.tserp.inbound.entity.RejectLog rl = captor.getValue();
+        assertEquals("REJECT", rl.getDecision());
+        assertEquals("9787020002207", rl.getIsbn13());
+        assertEquals("P8", rl.getGrade());
+        assertEquals(5L, rl.getBatchId());
+        assertEquals(9L, rl.getOperatorId());
     }
 
     @Test

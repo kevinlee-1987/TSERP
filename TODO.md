@@ -112,9 +112,9 @@
 ## D. 业务待确认（代码中标 TODO(BIZ)）
 
 - [ ] **多品订单拆单**：`ChannelOrderDTO` 当前单品订单；一单多册如何拆分待确认
-- [ ] **打回/报废台账**：分拣决策 REJECT/SCRAP 目前只记日志不建台账
+- [x] **打回/报废台账（2026-07-08）**：分拣 decision≠IN 不产码但入 `reject_log`(V9，request_id 幂等)；`RejectLogService` + Admin `/api/admin/reject/ledger` 分页(join 书名/分拣员)。TODO(BIZ)：报废称斤计重/打回退供金额结算维度待确认，现先留决策台账。
 - [ ] **盘点体系 + DDL 缺口**：缺 `stocktake_plan`；跨 4 层子系统（DDL/后端/PDA/Web），且需定盘点方式(全盘/循环/抽盘)、盘盈亏处理、冻结策略。**已约定压后做**。
-- [ ] **发货回传失败补传**：当前失败只告警，人工补传机制待定
+- [x] **发货回传失败补传（2026-07-08）**：pushShipment 失败落 `shipment_callback`(V9) → `ShipmentCallbackJob` 定时指数退避重试(5→10→20→40min)，5 次耗尽转 FAILED 告警；Admin `/api/admin/shipment-callback` 查看 + 人工补传。走 `ChannelGateway.logistics` 能力路由。
 - [ ] **书目类目字段**：book_catalog 无分类 → 定价 category 规则、利润 category 维度不可用；需确认类目体系后加字段+迁移
 
 ## E. 技术债与优化
