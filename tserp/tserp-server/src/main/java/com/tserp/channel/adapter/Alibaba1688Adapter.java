@@ -14,6 +14,12 @@ import com.tserp.channel.adapter.ali.Ali1688PublishForm;
 import com.tserp.channel.adapter.ali.Ali1688Schema;
 import com.tserp.channel.adapter.ali.AliClient;
 import com.tserp.channel.adapter.ali.BookCatPropMapper;
+import com.tserp.channel.adapter.spi.Capability;
+import com.tserp.channel.adapter.spi.ChannelAuthAdapter;
+import com.tserp.channel.adapter.spi.LogisticsAdapter;
+import com.tserp.channel.adapter.spi.OrderAdapter;
+import com.tserp.channel.adapter.spi.ProductAdapter;
+import com.tserp.channel.adapter.spi.StockAdapter;
 import com.tserp.channel.entity.ChannelShop;
 import com.tserp.channel.mapper.ChannelShopMapper;
 import com.tserp.common.exception.BizException;
@@ -26,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,9 +56,13 @@ import java.util.Map;
  */
 @Slf4j
 @Component
-public class Alibaba1688Adapter implements ChannelAdapter {
+public class Alibaba1688Adapter implements ProductAdapter, StockAdapter, OrderAdapter,
+        LogisticsAdapter, ChannelAuthAdapter {
 
     public static final String CHANNEL = "ALIBABA_1688";
+    /** 已订购 新版商品管理 + 订单管理；无售后 API，故不声明 AFTER_SALE */
+    private static final EnumSet<Capability> CAPS =
+            EnumSet.of(Capability.PRODUCT, Capability.STOCK, Capability.ORDER, Capability.LOGISTICS);
     private static final String NS_PRODUCT = "com.alibaba.product";
 
     private final ChannelShopMapper shopMapper;
@@ -70,6 +81,11 @@ public class Alibaba1688Adapter implements ChannelAdapter {
     @Override
     public String channel() {
         return CHANNEL;
+    }
+
+    @Override
+    public EnumSet<Capability> capabilities() {
+        return CAPS;
     }
 
     /** 拼一个绑定了本店凭证的 AliClient（appSecret 解密）。 */
@@ -126,7 +142,7 @@ public class Alibaba1688Adapter implements ChannelAdapter {
         shopMapper.updateById(shop);
     }
 
-    // ── ChannelAdapter ──
+    // ── 能力实现：Product / Stock / Order / Logistics / Auth ──
 
     @Override
     public PublishResult publish(PublishCommand command) {

@@ -88,6 +88,13 @@
 - [ ] **T5.2 TaobaoAdapter / DouyinAdapter**：淘宝(TOP协议/菜鸟面单)、抖店自用型应用
 - [ ] **T5.3 DZY/ZZ RPA 半自动通道**：任务单导出 + 回填接口（publish 返回 PENDING_MANUAL 已约定）
 
+## B2. 电商对接中台（T6.x，依据 06 文档，纯内部起步无平台依赖）
+
+- [x] **T6.1 适配器抽象重构（2026-07-08）**：胖 `ChannelAdapter` 拆成 5 能力接口（`ProductAdapter`/`StockAdapter`/`OrderAdapter`/`LogisticsAdapter`/`AfterSaleAdapter`）+ `ChannelCapabilities` 能力声明 + `ChannelAuthAdapter`（授权刷新，独立于业务能力）。`ChannelGateway` 升级为「渠道×能力」路由（`product/stock/order/logistics/supports/refreshToken`），无该能力抛错而非假装成功。`MockChannelAdapter` 声明全能力铺底、`Alibaba1688Adapter` 声明 PRODUCT/STOCK/ORDER/LOGISTICS（无售后）。调用方（ListingService/OrderPullJob/ShippingService/ShopService）全迁移；旧胖接口删除。`ChannelGatewayTest` + 全量 115 单测过。
+- [ ] **T6.2 Canonical 模型 + 敏感网关**：新增 `order_recipient`/`logistics_order`/`after_sale_order`（Flyway）；`tserp-pdd-proxy` 抽象成通用敏感数据网关。
+- [ ] **T6.3 打通一个平台全链路**：建议拼多多（proxy 现成），跑 上架→订单回调→防超卖下架→发货回传→售后入库 全环；AfterSaleAdapter 真实实现落此。
+- [ ] **T6.4 逐平台横向扩** / **T6.5 多平台对账报表**。
+
 ## C. 真实服务接入替换点（key/凭证到位即切配置）
 
 | 抽象接口 | 当前实现 | 待接入 | 配置项 |

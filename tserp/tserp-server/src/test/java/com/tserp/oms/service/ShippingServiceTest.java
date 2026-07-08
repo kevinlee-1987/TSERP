@@ -4,7 +4,7 @@ import com.tserp.api.dto.order.AfterSaleDTO;
 import com.tserp.api.dto.order.ShipRequest;
 import com.tserp.api.enums.OrderStatus;
 import com.tserp.api.enums.StockAction;
-import com.tserp.channel.adapter.ChannelAdapter;
+import com.tserp.channel.adapter.spi.LogisticsAdapter;
 import com.tserp.channel.service.ChannelGateway;
 import com.tserp.common.exception.BizException;
 import com.tserp.oms.entity.AfterSale;
@@ -76,7 +76,7 @@ class ShippingServiceTest {
     private com.tserp.system.service.OperationLogService operationLogService;
 
     @Mock
-    private ChannelAdapter adapter;
+    private LogisticsAdapter adapter;
 
     @InjectMocks
     private ShippingServiceImpl shippingService;
@@ -91,7 +91,7 @@ class ShippingServiceTest {
         order.setChannelOrderNo("O-1");
         order.setStatus(OrderStatus.WAIT_SHIP.name());
         when(orderMapper.selectById(1L)).thenReturn(order);
-        when(channelGateway.adapter("KONGFZ")).thenReturn(adapter);
+        when(channelGateway.logistics("KONGFZ")).thenReturn(adapter);
 
         OrderItem item = new OrderItem();
         item.setOrderId(1L);

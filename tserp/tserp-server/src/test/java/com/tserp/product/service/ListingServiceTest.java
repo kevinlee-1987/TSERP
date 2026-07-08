@@ -5,7 +5,7 @@ import com.tserp.api.dto.listing.PublishRequest;
 import com.tserp.api.enums.ListingStatus;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.BookCatalogService;
-import com.tserp.channel.adapter.ChannelAdapter;
+import com.tserp.channel.adapter.MockChannelAdapter;
 import com.tserp.channel.adapter.PublishCommand;
 import com.tserp.channel.adapter.PublishResult;
 import com.tserp.channel.entity.ChannelShop;
@@ -74,10 +74,10 @@ class ListingServiceTest {
     private com.tserp.system.service.OperationLogService operationLogService;
 
     @Mock
-    private ChannelAdapter kongfzAdapter;
+    private MockChannelAdapter kongfzAdapter;
 
     @Mock
-    private ChannelAdapter pddAdapter;
+    private MockChannelAdapter pddAdapter;
 
     @InjectMocks
     private ListingServiceImpl listingService;
@@ -95,8 +95,10 @@ class ListingServiceTest {
         pddShop.setChannel("PDD");
         when(channelGateway.enabledShop("KONGFZ")).thenReturn(Optional.of(kongfzShop));
         when(channelGateway.enabledShop("PDD")).thenReturn(Optional.of(pddShop));
-        when(channelGateway.adapter("KONGFZ")).thenReturn(kongfzAdapter);
-        when(channelGateway.adapter("PDD")).thenReturn(pddAdapter);
+        when(channelGateway.product("KONGFZ")).thenReturn(kongfzAdapter);
+        when(channelGateway.stock("KONGFZ")).thenReturn(kongfzAdapter);
+        when(channelGateway.product("PDD")).thenReturn(pddAdapter);
+        when(channelGateway.stock("PDD")).thenReturn(pddAdapter);
         when(kongfzAdapter.publish(any())).thenReturn(
                 PublishResult.builder().success(true).channelItemId("K-1").build());
         when(pddAdapter.publish(any())).thenReturn(

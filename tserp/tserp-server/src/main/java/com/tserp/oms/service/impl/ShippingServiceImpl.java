@@ -92,7 +92,7 @@ public class ShippingServiceImpl implements ShippingService {
 
         // 发货回传渠道（Mock 阶段留痕；失败不回滚本地发货，告警人工补传 TODO(BIZ)）
         try {
-            channelGateway.adapter(order.getChannel())
+            channelGateway.logistics(order.getChannel())
                     .pushShipment(order.getChannelOrderNo(), req.getCarrier(), req.getTrackingNo());
         } catch (Exception e) {
             log.error("发货回传失败 {}/{}: {}", order.getChannel(), order.getChannelOrderNo(), e.getMessage());

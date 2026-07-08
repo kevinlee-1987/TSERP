@@ -87,7 +87,7 @@ public class ShopServiceImpl implements ShopService {
         int refreshed = 0;
         for (ChannelShop shop : expiring) {
             try {
-                LocalDateTime newExpiry = channelGateway.adapter(shop.getChannel()).refreshToken(shop.getId());
+                LocalDateTime newExpiry = channelGateway.refreshToken(shop.getChannel(), shop.getId());
                 shop.setTokenExpireAt(newExpiry);
                 shopMapper.updateById(shop);
                 refreshed++;
