@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -183,8 +184,9 @@ fun MenuTile(
     modifier: Modifier = Modifier,
 ) {
     Card(
+        // 高度由调用方控制（工作台按加权行铺满一屏）；默认给个下限避免被压扁
         modifier = modifier
-            .height(112.dp)
+            .defaultMinSize(minHeight = 88.dp)
             .clickable(enabled = enabled, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (enabled) MaterialTheme.colorScheme.surface

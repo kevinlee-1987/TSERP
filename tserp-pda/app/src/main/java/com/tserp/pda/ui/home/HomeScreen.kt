@@ -2,12 +2,10 @@ package com.tserp.pda.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AddShoppingCart
@@ -83,31 +81,39 @@ fun HomeScreen(
             }
         },
     ) {
+        // 扫码测试：紧凑一行（缩小字号+缩短文案），把纵向空间让给功能磁贴
         SectionCard(
-            modifier = Modifier.padding(bottom = Spacing.lg),
+            modifier = Modifier.padding(bottom = Spacing.md),
             title = "扫码测试",
         ) {
             Text(
-                text = lastScan.ifEmpty { "等待扫码…（键盘模式：直接输入+回车）" },
-                style = MaterialTheme.typography.headlineMedium,
+                text = lastScan.ifEmpty { "等待扫码…（键盘：输入+回车）" },
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
             )
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        // 功能磁贴：4 行 ×2 列按权重铺满剩余高度，全部一屏显示、不滚动
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            modifier = Modifier.fillMaxSize(),
         ) {
-            items(MENUS) { menu ->
-                MenuTile(
-                    title = menu.title,
-                    icon = menu.icon,
-                    enabled = menu.route != null,
-                    onClick = { menu.route?.let(onMenu) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            MENUS.chunked(2).forEach { rowMenus ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    rowMenus.forEach { menu ->
+                        MenuTile(
+                            title = menu.title,
+                            icon = menu.icon,
+                            enabled = menu.route != null,
+                            onClick = { menu.route?.let(onMenu) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
             }
         }
     }
