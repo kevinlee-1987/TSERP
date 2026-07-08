@@ -62,11 +62,14 @@ class ChannelGatewayTest {
     }
 
     @Test
-    @DisplayName("未声明的能力不注册: 1688 无 AFTER_SALE(不在Channel枚举无Mock兜底) → supports=false")
-    void unsupportedCapabilityNotRegistered() {
+    @DisplayName("枚举内渠道未被真实适配器覆盖的能力回落 Mock: 1688 无独立售后适配 → AFTER_SALE 由 Mock 兜底(Mock-first)")
+    void undeclaredCapabilityFallsBackToMock() {
         ChannelGateway gateway = gateway();
+        // 1688 声明了 PRODUCT(真实 ali 覆盖)；未声明 AFTER_SALE，但 1688 在 Channel 枚举内故由 Mock 兜底
         assertTrue(gateway.supports("ALIBABA_1688", Capability.PRODUCT));
-        assertFalse(gateway.supports("ALIBABA_1688", Capability.AFTER_SALE));
+        assertTrue(gateway.supports("ALIBABA_1688", Capability.AFTER_SALE));
+        // PRODUCT 走真实 ali（覆盖），AFTER_SALE 走 Mock（兜底）
+        assertSame(ali, gateway.product("ALIBABA_1688"));
     }
 
     @Test
