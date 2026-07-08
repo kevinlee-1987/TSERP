@@ -1,8 +1,44 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import * as Icons from '@element-plus/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
+// 显式引入用到的图标（菜单 route.meta.icon 有限集 + 顶栏静态图标），
+// 避免 `import * as Icons` 把全部 ~1500 图标打进包。新增菜单图标须在此登记。
+import {
+  Odometer,
+  ShoppingCart,
+  Tickets,
+  Collection,
+  Goods,
+  Box,
+  Printer,
+  List,
+  TrendCharts,
+  PriceTag,
+  Setting,
+  Sunny,
+  Moon,
+  Bell,
+  ArrowDown,
+} from '@element-plus/icons-vue'
+
+const Icons: Record<string, unknown> = {
+  Odometer,
+  ShoppingCart,
+  Tickets,
+  Collection,
+  Goods,
+  Box,
+  Printer,
+  List,
+  TrendCharts,
+  PriceTag,
+  Setting,
+  Sunny,
+  Moon,
+  Bell,
+  ArrowDown,
+}
 import router, { resetRouterAdded } from '@/router'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

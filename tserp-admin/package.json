@@ -13,6 +13,7 @@
     "axios": "^1.7.2",
     "echarts": "^6.1.0",
     "element-plus": "^2.7.5",
+    "jsbarcode": "^3.12.3",
     "pinia": "^2.1.7",
     "pinia-plugin-persistedstate": "^3.2.1",
     "vue": "^3.4.27",
