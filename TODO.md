@@ -1,9 +1,24 @@
 # TSERP 待办清单
 
-> 更新于 2026-07-06。任务编号对应 `05-任务拆解与实施计划.md`。
-> **总状态**：P0 全链路闭环；E 技术债纯开发项全部完成；孔网价格库冷启动全链路打通；PDA UI 改造完成。
-> 三个 PR 待 review/合并：**#1 `feat/e-tech-debt`**（E技术债5项）、**#2 `feat/pda-ui`**（PDA UI）、**#3 `feat/kongfz-spider`**（孔网价格库）。
-> 剩余：外部依赖（平台 key / 真店铺联调）、业务待确认（TODO(BIZ)）、少量收尾。
+> 更新于 2026-07-08。任务编号对应 `05-任务拆解与实施计划.md`。
+> **总状态**：P0 全链路闭环并逐条复核通过；E 技术债纯开发项全部完成；孔网价格库冷启动全链路打通；PDA UI 改造完成；**1688 自研平台（订单+商品全字段发布编辑器）已通**；书目补全（OL+孔网详情）+ 书目中心孔网价/筛选/封面 已上；PDA 实拍拍照上传 + 收书 401/自动同步 已修。
+> 分支：**主力工作分支 `feat/acquisition-scan`**（已累积 收书评估/1688全套/发布编辑器/孔网价/书目补全/PDA修复/价格去离群/标签补打/掉线提示 多批改动，尚未开 PR）；另有已推远端待合的 **`feat/e-tech-debt`**、**`feat/pda-ui`**、**`feat/kongfz-spider`**（后者为 07-06 冷启动版，不含上述新功能）。
+> 剩余：外部依赖（平台 key / 真店铺联调 / 打印机 / 1688 资质）、业务待确认（TODO(BIZ)）、少量收尾。
+
+## 0. 本轮新增（2026-07-07~08，均已实现，在 `feat/acquisition-scan` 分支）
+
+- [x] **1688 自研平台适配（订单+商品）**：`Alibaba1688Adapter`/`Ali1688OrderClient`（HMAC-SHA1 签名，永久 token，无 OAuth）。订单拉取 `getSellerOrderList`（19位单号 idOfStr 解析，实拉 101 单）、发货 `OpDeliverySendOrder.offline`（62 承运商已验只读）、商品全字段发布 `alibaba.new.product.add`（getSchema 驱动 catProp）。真机验证止于账号资质=链路正确。
+- [x] **1688 发布编辑器 + ERP 字段全字段映射**：`Publish1688Drawer.vue`（上架工作台弹出）+ `Ali1688PublishForm`/`Ali1688PublishService` + `BookCatPropMapper`（label→书目字段）+ `channel_publish_config`(V8，per-ISBN 记类目/改动)。类目手选+按 ISBN 记住，固定字段隐藏。
+- [x] **孔网详情页补书目**：插件抓 `book.kongfz.com` 详情页 作者/出版社/出版时间/装帧/开本（列表页只有营销标题，故书名不抓）。
+- [x] **Open Library 书目元数据补全**：`enrichFromOpenLibrary`（BATCH，hasCjk 过滤，OL 87% 拼音只写 CJK 字段），补 ~4.7万中文书名 + ~9.7万封面。
+- [x] **书目中心增强**：孔网价列（min/median/max/在售/采集时间，`PriceSnapshotMapper.latestByIsbns`）+ 补全状态筛选（已补全/待补全）+ 封面鼠标悬停放大（el-popover hover）。
+- [x] **PDA 实拍拍照上传**：扫 itemCode → 拍照 → 传 `book_item`（一书一拍）；`PdaImageController /item/photos`。AGGR 主图=标准封面+品相文字，实拍绑 book_item。
+- [x] **PDA 收书 401 兜底 + 进页自动同步**：`UnauthorizedInterceptor`（任一 401→清会话，MainActivity 观察 token 空→跳登录）；收书页进页在线自动增量同步。解决「书目中心有价但 PDA 扫收书没价」（离线索引未同步 + token 失效）。
+- [x] **孔网插件掉线自动暂停**（v1.0.2）：识别登录/人机验证墙 → 自动停 + 扩展图标红「停」角标 + 醒目日志，避免账号掉线后静默空跑。
+- [x] **价格去离群**：`PriceServiceImpl.ingest` IQR（Tukey hinges，保留 `[Q1-1.5·IQR, Q3+1.5·IQR]`），剔破损/残本/复印低价 + 套装/收藏高价，稳住 median/区间；样本<5 或 IQR=0 不动；在售家数报原始条数。12 单测过。
+- [x] **Web 端标签补打页**（40×30mm 热敏 Code128）：`views/label`，扫/输 itemCode 或按 ISBN+品相批量 → 预览 → 打印（jsbarcode，打印区 Teleport 到 body 避免空白页）。
+- [x] **前端 icons 按需**：`layout` 的 `import * as Icons`（全部 ~1500 图标）改显式引 15 个 + 单独拆块，icons chunk 170KB→32KB。
+- [x] **P0 验收（03文档§8）逐条复核通过**：①scan 非阻塞冷路径 ②item_code Redis原子发号+UNIQUE ③防超卖 Redisson锁+FIFO条件更新+REFUNDING异常队列 ④价格源熔断降级快照 ⑤Flyway V1–V8 + Knife4j。相关 36 单测过。（①延时/②并发未跑正式压测，机制已核）
 
 ## A. 需要 Kevin 配合的任务（P0 孔网通道）
 
@@ -31,7 +46,7 @@
       - 门槛：**只走 BitTorrent 种子**（无直接 HTTP）；本机没装种子客户端（建议 aria2c，单文件支持磁力）；来源灰(只抽 ISBN 号事实数据)；要下的是「读秀 records 元数据种子」(几~低十几 GB)，**不是** 265TB 扫描书文件。
       - 不急原因：50 万已 > 孔网插件≈11天爬量，读秀是叠加非替换，只会拉长 backlog。真要更全中文覆盖再启。
 - [ ] **免费 ISBN 源备忘**：Wikidata(P212，干净合法但量小) / Google Books API(按 ISBN 查、补全用非枚举) / 聚合数据 JuheClient(项目已有 Mock，补全用)。
-- [ ] **价格准度优化**：孔网 ISBN 直搜有噪声（多版本），改「完全匹配/图书条目」页 + 去离群，治红楼梦 median 偏低。
+- [~] **价格准度优化**：**去离群已做**（`ingest` IQR，见 §0）。剩「完全匹配/图书条目」页——ISBN 直搜已较精确、median 偏低核心已被去离群解决，改页需对孔网活体调试，风险高于收益，列为可选后续。
 - [ ] **规模策略**：真"全"几十万~百万级插件按周~月；正解=第三方批量数据打底(`third-party`通道)+插件增量保鲜。3台**不同IP**并行 OK。
 
 ## A3. 多抓鱼精准 ISBN 源（已侦察，暂放弃）
@@ -61,12 +76,14 @@
       - 收书屏:扫 ISBN→本地查→建议横幅(绿收/红不收/金RARE/灰人工)+震动 + 选品相实时重算 + 实际价可改 + 库存重复囤提醒 + 收/不收记录经离线队列传 `/log`(复用 OfflineQueue，网络恢复自动上传)；
       - 首页磁贴「收书」+ 导航路由已接。后端 `AcquisitionIndexRow` 加 `capturedAtMillis`(UNIX_TIMESTAMP)供端上游标。
 - [x] **Web 端收书台账页（2026-07-06）**：`views/acquisition` + `api/acquisition.ts`，分页表格(按 ISBN/决定过滤)，路由「收书台账」接 `/api/admin/acquisition/ledger`。vue-tsc 通过。
-- [x] **模拟器真机验收（2026-07-06，tserp_pda）**：全链路实跑通过——同步书库 0→7、扫码本地查「三体」、公式算价(九品12.9/全新15.48)、收→离线队列→wifi重连自动上传→后端台账入账(设备 sdk_gphone64_x86_64，requestId 幂等)。（注：冷启动旧 token 过期会 401，重登即恢复，非 bug）
+- [x] **模拟器真机验收（2026-07-06，tserp_pda）**：全链路实跑通过——同步书库 0→7、扫码本地查「三体」、公式算价(九品12.9/全新15.48)、收→离线队列→wifi重连自动上传→后端台账入账(设备 sdk_gphone64_x86_64，requestId 幂等)。
+- [x] **401 兜底 + 进页自动同步（2026-07-08）**：旧 token 失效不再静默「同步失败」，改自动清会话跳登录；收书页进页在线自动增量同步，解决「书目中心有价、PDA 扫收书没价」（本质=离线索引未同步）。见 §0。
 - [ ] **每晚刷新触发**：`/index` 依赖快照更新，天然随爬价推进变全；PDA 建议每日增量拉、每周全量拉。
 - [ ] **TODO(BIZ)**：① `PricingRule` 数值(收购系数/保底/品相系数/RARE阈值)=「有没有价值」政策本身(现全局默认 buyFactor0.3/保底3)；② 「实际收购价」字段已建，PDA 录入交互待定；③ 防重复囤「在库同书数」已进 index（best-effort，同步时快照）。
 
 ## B. 等平台 key 的任务（Mock 框架已就位，实现类即插即换）
 
+- [x] **1688 自研平台（订单+商品全字段发布编辑器）**：已通，见 §0。是首个接通的真实平台（自用应用=永久 token，可拿本店订单）。
 - [ ] **T5.1 PddAdapter + tserp-pdd-proxy**：拼多多自用型应用；敏感解密仅在拼多多云 proxy（主库不落明文收件人，mTLS）
 - [ ] **T5.2 TaobaoAdapter / DouyinAdapter**：淘宝(TOP协议/菜鸟面单)、抖店自用型应用
 - [ ] **T5.3 DZY/ZZ RPA 半自动通道**：任务单导出 + 回填接口（publish 返回 PENDING_MANUAL 已约定）
@@ -102,10 +119,11 @@
 - [x] **报表 paid_at 兜底口径**（PR#1）：`COALESCE(paid_at, created_at)`
 - [x] **前端 chunk>500KB**（PR#1）：echarts 按需(1.13MB→555KB) + manualChunks
 - [x] **PDA UI 改造为成熟 ERP 手持机风格**（PR#2）：统一顶栏/语义色/图标磁贴/卡片；修品相暗字、键盘重影、扫码双触发
-- [ ] **PDA 汉印蓝牙打印**：`PrinterManager` 仍为日志桩，需接汉印 SDK（暂无打印机；测试期用「屏幕扫条码 + Web端打印」替代）
-- [ ] **Web 端标签补打页**（40×30mm 热敏）：入库列表一键打 Code128 标签，浏览器渲染→window.print()。※待做
-- [ ] **element-plus 全量→按需**（unplugin）：更深一步 chunk 优化
-- [ ] **03 文档第 8 节 P0 验收项逐条复核**
+- [ ] **PDA 汉印蓝牙打印**：`PrinterManager` 仍为日志桩，需接汉印 SDK（暂无打印机；测试期用「屏幕扫条码 + Web端标签补打页」替代）
+- [x] **Web 端标签补打页**（40×30mm 热敏）：`views/label`，扫/输 itemCode 或按 ISBN+品相批量 → Code128 预览 → window.print()。见 §0。
+- [x] **前端 icons 按需**：`layout` `import * as Icons` 改显式 15 个 + 拆块，170KB→32KB。见 §0。
+- [~] **element-plus 全量→按需（unplugin）— 结论：走不通，已回退**。两硬伤：① `element-plus/es` barrel 在本项目 Rollup 下不 tree-shake（未用组件照进包，JS 不降）；② Components resolver 把 el-table 插槽 `row` 打成严格 `DefaultRow`，十几处 `fn(row)` 类型报错。**勿再重试**；真正的 chunk win 已由 icons 按需拿下。
+- [x] **03 文档第 8 节 P0 验收项逐条复核（2026-07-08）**：5 项全过，见 §0。（①延时/②并发未跑正式压测，机制已核）
 
 ## 运行速查
 
