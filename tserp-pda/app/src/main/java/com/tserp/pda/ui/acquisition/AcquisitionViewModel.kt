@@ -151,6 +151,15 @@ class AcquisitionViewModel @Inject constructor(
         _state.value = AcqState.Idle
     }
 
+    /** 进收书页自动增量同步：仅在线触发，离线/失败静默（不弹「同步失败」），只刷新本地书量 */
+    fun autoSync() {
+        if (!networkMonitor.online.value) return
+        viewModelScope.launch {
+            runCatching { repository.sync() }
+                .onSuccess { _localCount.value = repository.localCount() }
+        }
+    }
+
     /** 同步书库（增量拉 /index + /rules，需联网） */
     fun syncLibrary() {
         viewModelScope.launch {

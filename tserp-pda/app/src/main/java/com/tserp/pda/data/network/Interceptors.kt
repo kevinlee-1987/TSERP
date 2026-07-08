@@ -1,7 +1,11 @@
 package com.tserp.pda.data.network
 
 import com.tserp.pda.data.session.SessionStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -50,6 +54,28 @@ class AuthInterceptor @Inject constructor() {
             builder.header("tserp-token", token.value)
         }
         chain.proceed(builder.build())
+    }
+}
+
+/**
+ * 401 兜底：任一接口返回 HTTP 401（登录态失效/token 被清）→ 清本地会话（内存 token + DataStore），
+ * MainActivity 观察到 token 变空即跳登录页。排除登录接口自身，避免误清与循环。
+ */
+@Singleton
+class UnauthorizedInterceptor @Inject constructor(
+    private val sessionStore: SessionStore,
+    private val authInterceptor: AuthInterceptor,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val interceptor = Interceptor { chain ->
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (response.code == 401 && !request.url.encodedPath.endsWith("/auth/login")) {
+            authInterceptor.token.value = ""
+            scope.launch { sessionStore.clearLogin() }
+        }
+        response
     }
 }
 

@@ -17,10 +17,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun okHttpClient(host: HostSelectionInterceptor, auth: AuthInterceptor): OkHttpClient =
+    fun okHttpClient(
+        host: HostSelectionInterceptor,
+        auth: AuthInterceptor,
+        unauthorized: UnauthorizedInterceptor,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor(host.interceptor)
             .addInterceptor(auth.interceptor)
+            .addInterceptor(unauthorized.interceptor)
             .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)

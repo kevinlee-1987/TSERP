@@ -77,6 +77,9 @@ fun AcquisitionScreen(
 
     var showCamera by remember { mutableStateOf(false) }
 
+    // 进页在线即自动增量同步一次（离线静默），保证本地书库/价格与服务端一致
+    LaunchedEffect(Unit) { viewModel.autoSync() }
+
     LaunchedEffect(vibrateSignal) {
         if (vibrateSignal > 0) {
             val vibrator = context.getSystemService(Vibrator::class.java)
