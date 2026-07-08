@@ -38,13 +38,17 @@ public class PriceServiceImpl implements PriceService {
     private final List<PriceSourceProvider> providers;
     private final Duration cacheTtl;
     private final int staleDays;
+    private final double iqrK;
+    private final int outlierMinSamples;
 
     public PriceServiceImpl(PriceSnapshotMapper snapshotMapper,
                             PriceFetchQueue fetchQueue,
                             StringRedisTemplate redis,
                             List<PriceSourceProvider> providers,
                             @Value("${tserp.price-source.redis-ttl-days:7}") int cacheTtlDays,
-                            @Value("${tserp.price-source.stale-days:30}") int staleDays) {
+                            @Value("${tserp.price-source.stale-days:30}") int staleDays,
+                            @Value("${tserp.price-source.outlier.iqr-k:1.5}") double iqrK,
+                            @Value("${tserp.price-source.outlier.min-samples:5}") int outlierMinSamples) {
         this.snapshotMapper = snapshotMapper;
         this.fetchQueue = fetchQueue;
         this.redis = redis;
@@ -54,6 +58,8 @@ public class PriceServiceImpl implements PriceService {
                 .toList();
         this.cacheTtl = Duration.ofDays(cacheTtlDays);
         this.staleDays = staleDays;
+        this.iqrK = iqrK;
+        this.outlierMinSamples = outlierMinSamples;
     }
 
     @Override
@@ -113,25 +119,59 @@ public class PriceServiceImpl implements PriceService {
 
     @Override
     public void ingest(String isbn13, List<BigDecimal> prices, Integer onSaleCount) {
+        // 只保留正价，排序；孔网列表混入破损/残本/复印低价与套装/收藏高价，先去离群再算分布
         List<BigDecimal> sorted = prices == null ? List.of()
-                : prices.stream().filter(Objects::nonNull).sorted().toList();
+                : prices.stream().filter(Objects::nonNull).filter(p -> p.signum() > 0).sorted().toList();
         if (sorted.isEmpty()) {
             log.info("爬虫回填空价格 isbn={}, 跳过", isbn13);
             return;
         }
+        int rawCount = sorted.size();
+        List<BigDecimal> kept = removeOutliers(sorted);
         PriceInfo info = PriceInfo.builder()
                 .isbn13(isbn13)
-                .minPrice(sorted.get(0))
-                .medianPrice(median(sorted))
-                .maxPrice(sorted.get(sorted.size() - 1))
-                .onSaleCount(onSaleCount != null ? onSaleCount : sorted.size())
+                .minPrice(kept.get(0))
+                .medianPrice(median(kept))
+                .maxPrice(kept.get(kept.size() - 1))
+                // 在售家数=原始在售条数(流动性信号)，不随去离群缩水；显式传入优先
+                .onSaleCount(onSaleCount != null ? onSaleCount : rawCount)
                 .source("kongfz")
                 .capturedAt(LocalDateTime.now())
                 .build();
         saveSnapshot(info);
         cache(info);
-        log.info("爬虫回填 isbn={} min={} median={} max={} 在售={}",
-                isbn13, info.getMinPrice(), info.getMedianPrice(), info.getMaxPrice(), info.getOnSaleCount());
+        int trimmed = rawCount - kept.size();
+        log.info("爬虫回填 isbn={} min={} median={} max={} 在售={}{}",
+                isbn13, info.getMinPrice(), info.getMedianPrice(), info.getMaxPrice(), info.getOnSaleCount(),
+                trimmed > 0 ? " (去离群" + trimmed + "条)" : "");
+    }
+
+    /**
+     * IQR 去离群：样本 ≥ minSamples 才启用。按 Tukey hinges 取 Q1/Q3（奇数含中位入两半），
+     * 保留 [Q1 - k·IQR, Q3 + k·IQR]，剔破损/残本/复印低价与套装/收藏高价，稳住中位与区间。
+     * 样本过少或 IQR≤0（中段无散布）时原样返回，避免误删；全被剔时回退原集。
+     */
+    private List<BigDecimal> removeOutliers(List<BigDecimal> sorted) {
+        int n = sorted.size();
+        if (n < outlierMinSamples) {
+            return sorted;
+        }
+        int half = n / 2;
+        List<BigDecimal> lower = sorted.subList(0, n % 2 == 0 ? half : half + 1);
+        List<BigDecimal> upper = sorted.subList(half, n);
+        BigDecimal q1 = median(lower);
+        BigDecimal q3 = median(upper);
+        BigDecimal iqr = q3.subtract(q1);
+        if (iqr.signum() <= 0) {
+            return sorted;
+        }
+        BigDecimal margin = iqr.multiply(BigDecimal.valueOf(iqrK));
+        BigDecimal lo = q1.subtract(margin);
+        BigDecimal hi = q3.add(margin);
+        List<BigDecimal> kept = sorted.stream()
+                .filter(p -> p.compareTo(lo) >= 0 && p.compareTo(hi) <= 0)
+                .toList();
+        return kept.isEmpty() ? sorted : kept;
     }
 
     /** 中位价：偶数个取中间两数均值，保留2位 */

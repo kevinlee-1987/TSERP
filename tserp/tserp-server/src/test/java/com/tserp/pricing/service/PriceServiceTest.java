@@ -67,7 +67,7 @@ class PriceServiceTest {
     void setUp() {
         when(redis.opsForValue()).thenReturn(valueOps);
         when(provider.priority()).thenReturn(1);
-        priceService = new PriceServiceImpl(snapshotMapper, fetchQueue, redis, List.of(provider), 7, 30);
+        priceService = new PriceServiceImpl(snapshotMapper, fetchQueue, redis, List.of(provider), 7, 30, 1.5, 5);
     }
 
     @Test
@@ -199,5 +199,58 @@ class PriceServiceTest {
     void ingestEmptySkips() {
         priceService.ingest(ISBN, List.of(), null);
         verify(snapshotMapper, never()).insert(any(PriceSnapshot.class));
+    }
+
+    @Test
+    @DisplayName("ingest 去离群: 破损/残本极低价被剔, min 取真实价簇非 ¥0.50; 在售家数仍报原始条数")
+    void ingestTrimsLowOutlier() {
+        // 一堆正常价 + 一个 0.50 残本/复印离群
+        priceService.ingest(ISBN, List.of(
+                new BigDecimal("0.50"), new BigDecimal("28.00"), new BigDecimal("30.00"),
+                new BigDecimal("31.00"), new BigDecimal("32.00"), new BigDecimal("33.00"),
+                new BigDecimal("34.00"), new BigDecimal("35.00"), new BigDecimal("36.00"),
+                new BigDecimal("40.00")), null);
+
+        ArgumentCaptor<PriceSnapshot> captor = ArgumentCaptor.forClass(PriceSnapshot.class);
+        verify(snapshotMapper).insert(captor.capture());
+        PriceSnapshot s = captor.getValue();
+        // Q1=30(下半[0.5,28,30,31,32]中位), Q3=35(上半[33,34,35,36,40]中位), IQR=5, 下栏22.5 → 剔 0.50
+        assertEquals(0, s.getMinPrice().compareTo(new BigDecimal("28.00")));
+        assertEquals(0, s.getMaxPrice().compareTo(new BigDecimal("40.00")));
+        // 保留9条[28,30,31,32,33,34,35,36,40] 中位=33
+        assertEquals(0, s.getMedianPrice().compareTo(new BigDecimal("33.00")));
+        // 在售家数不随去离群缩水
+        assertEquals(10, s.getOnSaleCount());
+    }
+
+    @Test
+    @DisplayName("ingest 去离群: 套装/收藏极高价被剔, max 取真实价簇非 ¥999")
+    void ingestTrimsHighOutlier() {
+        priceService.ingest(ISBN, List.of(
+                new BigDecimal("30.00"), new BigDecimal("32.00"), new BigDecimal("34.00"),
+                new BigDecimal("35.00"), new BigDecimal("36.00"), new BigDecimal("38.00"),
+                new BigDecimal("40.00"), new BigDecimal("42.00"), new BigDecimal("45.00"),
+                new BigDecimal("999.00")), null);
+
+        ArgumentCaptor<PriceSnapshot> captor = ArgumentCaptor.forClass(PriceSnapshot.class);
+        verify(snapshotMapper).insert(captor.capture());
+        PriceSnapshot s = captor.getValue();
+        // Q1=34, Q3=42, IQR=8, 上栏42+12=54 → 剔 999
+        assertEquals(0, s.getMaxPrice().compareTo(new BigDecimal("45.00")));
+        assertEquals(0, s.getMinPrice().compareTo(new BigDecimal("30.00")));
+    }
+
+    @Test
+    @DisplayName("ingest 样本 <5: 不做去离群(样本太少不可靠), 原样保留极端值")
+    void ingestSmallSampleKeepsAll() {
+        priceService.ingest(ISBN, List.of(
+                new BigDecimal("1.00"), new BigDecimal("50.00"), new BigDecimal("60.00")), null);
+
+        ArgumentCaptor<PriceSnapshot> captor = ArgumentCaptor.forClass(PriceSnapshot.class);
+        verify(snapshotMapper).insert(captor.capture());
+        PriceSnapshot s = captor.getValue();
+        assertEquals(0, s.getMinPrice().compareTo(new BigDecimal("1.00")));
+        assertEquals(0, s.getMaxPrice().compareTo(new BigDecimal("60.00")));
+        assertEquals(3, s.getOnSaleCount());
     }
 }
