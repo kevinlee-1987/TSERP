@@ -18,7 +18,8 @@
 - [x] **价格去离群**：`PriceServiceImpl.ingest` IQR（Tukey hinges，保留 `[Q1-1.5·IQR, Q3+1.5·IQR]`），剔破损/残本/复印低价 + 套装/收藏高价，稳住 median/区间；样本<5 或 IQR=0 不动；在售家数报原始条数。12 单测过。
 - [x] **Web 端标签补打页**（40×30mm 热敏 Code128）：`views/label`，扫/输 itemCode 或按 ISBN+品相批量 → 预览 → 打印（jsbarcode，打印区 Teleport 到 body 避免空白页）。
 - [x] **前端 icons 按需**：`layout` 的 `import * as Icons`（全部 ~1500 图标）改显式引 15 个 + 单独拆块，icons chunk 170KB→32KB。
-- [x] **P0 验收（03文档§8）逐条复核通过**：①scan 非阻塞冷路径 ②item_code Redis原子发号+UNIQUE ③防超卖 Redisson锁+FIFO条件更新+REFUNDING异常队列 ④价格源熔断降级快照 ⑤Flyway V1–V8 + Knife4j。相关 36 单测过。（①延时/②并发未跑正式压测，机制已核）
+- [x] **P0 验收（03文档§8）逐条复核通过**：①scan 非阻塞冷路径 ②item_code Redis原子发号+UNIQUE ③防超卖 Redisson锁+FIFO条件更新+REFUNDING异常队列 ④价格源熔断降级快照 ⑤Flyway V1–V8 + Knife4j。相关 36 单测过。
+- [x] **P0 压测脚本 `tools/loadtest_p0.py`（2026-07-08）**：实测 ①scan 缓存命中 p95=41ms(≤300)、冷查询 p95=27ms(≤2000)；②20并发×5轮×100/段=10000 发号 0 重复。①②不再是「机制已核」，有真实数据。
 
 ## A. 需要 Kevin 配合的任务（P0 孔网通道）
 
