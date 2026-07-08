@@ -72,6 +72,9 @@ dependencies {
     // DataStore：token/设置持久化
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
+    // WorkManager：收书书库后台定时同步（每日增量/每周全量）
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     // 手机端摄像头扫码：CameraX + ML Kit 条码识别（离线内置模型）
     implementation("androidx.camera:camera-core:1.3.4")
     implementation("androidx.camera:camera-camera2:1.3.4")

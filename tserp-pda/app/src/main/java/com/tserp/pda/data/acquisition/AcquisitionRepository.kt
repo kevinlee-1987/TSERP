@@ -41,12 +41,15 @@ class AcquisitionRepository @Inject constructor(
 
     suspend fun localCount(): Int = dao.indexCount()
 
-    /** 联网增量同步：先规则、后索引（游标 = 本地最大快照时间）。需在线。 */
-    suspend fun sync(): SyncResult {
+    /**
+     * 联网同步规则 + 索引。需在线。
+     * @param full true=全量（游标从 0 重拉，刷新所有价快照，供每周全量）；false=增量（游标=本地最大快照时间，供每日）
+     */
+    suspend fun sync(full: Boolean = false): SyncResult {
         val rules = api.acquisitionRules().unwrap().orEmpty()
         if (rules.isNotEmpty()) dao.upsertRules(rules.map { it.toEntity() })
 
-        var cursor = dao.maxCursor()
+        var cursor = if (full) 0L else dao.maxCursor()
         var pulled = 0
         while (true) {
             val batch = api.acquisitionIndex(cursor, PAGE).unwrap().orEmpty()
