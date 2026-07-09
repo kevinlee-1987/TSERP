@@ -79,7 +79,8 @@
 - [x] **Web 端收书台账页（2026-07-06）**：`views/acquisition` + `api/acquisition.ts`，分页表格(按 ISBN/决定过滤)，路由「收书台账」接 `/api/admin/acquisition/ledger`。vue-tsc 通过。
 - [x] **模拟器真机验收（2026-07-06，tserp_pda）**：全链路实跑通过——同步书库 0→7、扫码本地查「三体」、公式算价(九品12.9/全新15.48)、收→离线队列→wifi重连自动上传→后端台账入账(设备 sdk_gphone64_x86_64，requestId 幂等)。
 - [x] **401 兜底 + 进页自动同步（2026-07-08）**：旧 token 失效不再静默「同步失败」，改自动清会话跳登录；收书页进页在线自动增量同步，解决「书目中心有价、PDA 扫收书没价」（本质=离线索引未同步）。见 §0。
-- [x] **PDA 后台定时同步（2026-07-08）**：`AcqSyncWorker`(WorkManager，Hilt EntryPoint 取仓库免 HiltWorker 样板)——**每日增量 + 每周全量**(`sync(full)` 游标从0重拉刷价)，联网约束、未登录跳过、失败指数退避。`TserpApp.onCreate` 去重登记。配合进页自动同步，书库基本免手动。（APK 已构建，待设备连上装机验证周期任务登记）
+- [x] **PDA 后台定时同步（2026-07-08）**：`AcqSyncWorker`(WorkManager，Hilt EntryPoint 取仓库免 HiltWorker 样板)——**每日增量 + 每周全量**(`sync(full)` 游标从0重拉刷价)，联网约束、未登录跳过、失败指数退避。`TserpApp.onCreate` 去重登记。配合进页自动同步，书库基本免手动。
+- [x] **商米装机验证（2026-07-09）**：main 构建 APK 装商米 L2s；两周期任务登记 ENQUEUED(约束/退避与代码一致)；WorkManager DB 证实 daily/weekly 均已自然成功执行一轮(period_count=1，07-08 17:29)；收书进页同步实测通(TCP 抓包+本地书库 962 本)。※坑：①防火墙 java.exe 规则只放行 FinalShell JRE，Adoptium JDK17 跑的后端真机连不上——已加「TSERP backend 8080」入站规则(Private)；②`cmd jobscheduler run -f` 对 WM 周期任务只触发重排不执行 doWork(周期未到)，验证执行要看 workdb 的 period_count。
 - [ ] **TODO(BIZ)**：① `PricingRule` 数值(收购系数/保底/品相系数/RARE阈值)=「有没有价值」政策本身(现全局默认 buyFactor0.3/保底3)；② 「实际收购价」字段已建，PDA 录入交互待定；③ 防重复囤「在库同书数」已进 index（best-effort，同步时快照）。
 
 ## B. 等平台 key 的任务（Mock 框架已就位，实现类即插即换）
