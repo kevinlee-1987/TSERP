@@ -78,6 +78,9 @@ class ShippingServiceTest {
     @Mock
     private LogisticsAdapter adapter;
 
+    @Mock
+    private com.tserp.oms.service.LogisticsOrderService logisticsOrderService;
+
     @InjectMocks
     private ShippingServiceImpl shippingService;
 

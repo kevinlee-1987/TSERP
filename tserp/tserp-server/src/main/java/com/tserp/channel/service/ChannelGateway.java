@@ -1,5 +1,6 @@
 package com.tserp.channel.service;
 
+import com.tserp.channel.adapter.spi.AfterSaleAdapter;
 import com.tserp.channel.adapter.spi.Capability;
 import com.tserp.channel.adapter.spi.LogisticsAdapter;
 import com.tserp.channel.adapter.spi.OrderAdapter;
@@ -30,6 +31,9 @@ public interface ChannelGateway {
 
     /** 物流能力适配器 */
     LogisticsAdapter logistics(String channel);
+
+    /** 售后能力适配器 */
+    AfterSaleAdapter afterSale(String channel);
 
     /** 该渠道是否支持某能力（调用方据此跳过，不必 try/catch） */
     boolean supports(String channel, Capability capability);

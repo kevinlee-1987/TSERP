@@ -51,6 +51,7 @@ public class ShippingServiceImpl implements ShippingService {
     private final ChannelGateway channelGateway;
     private final com.tserp.system.service.OperationLogService operationLogService;
     private final com.tserp.oms.service.ShipmentCallbackService shipmentCallbackService;
+    private final com.tserp.oms.service.LogisticsOrderService logisticsOrderService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -90,6 +91,9 @@ public class ShippingServiceImpl implements ShippingService {
         order.setStatus(OrderStatus.SHIPPED.name());
         order.setShippedAt(shipment.getShippedAt());
         orderMapper.updateById(order);
+
+        // canonical 物流单：本地发货即建/更新为 SHIPPED（幂等，与成本口径 shipment 分离；轨迹推进留 T6.3）
+        logisticsOrderService.onShipped(orderId, order.getChannel(), req.getCarrier(), req.getTrackingNo());
 
         // 发货回传渠道（Mock 阶段留痕；失败不回滚本地发货，告警人工补传 TODO(BIZ)）
         try {

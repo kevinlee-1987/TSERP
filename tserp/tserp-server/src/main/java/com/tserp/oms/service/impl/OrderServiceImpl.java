@@ -54,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
     private final RedissonClient redissonClient;
     private final StockSyncPublisher stockSyncPublisher;
     private final com.tserp.infra.alert.AlertService alertService;
+    private final com.tserp.oms.recipient.RecipientGateway recipientGateway;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -84,6 +85,9 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus((locked != null ? OrderStatus.WAIT_SHIP : OrderStatus.REFUNDING).name());
         order.setPaidAt(dto.getPaidAt());
         orderMapper.insert(order);
+
+        // 收件人交敏感网关封装入库（主库只落密文/隐私号，明文不落库；硬约束6）
+        recipientGateway.store(order.getId(), dto.getRecipient());
 
         if (locked != null) {
             OrderItem item = new OrderItem();
