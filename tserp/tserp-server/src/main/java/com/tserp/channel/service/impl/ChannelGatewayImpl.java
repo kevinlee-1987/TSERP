@@ -6,6 +6,7 @@ import com.tserp.channel.adapter.Alibaba1688Adapter;
 import com.tserp.channel.adapter.MockCallRecorder;
 import com.tserp.channel.adapter.MockChannelAdapter;
 import com.tserp.channel.adapter.MockOrderStore;
+import com.tserp.channel.adapter.spi.AfterSaleAdapter;
 import com.tserp.channel.adapter.spi.Capability;
 import com.tserp.channel.adapter.spi.ChannelAuthAdapter;
 import com.tserp.channel.adapter.spi.ChannelCapabilities;
@@ -84,6 +85,11 @@ public class ChannelGatewayImpl implements ChannelGateway {
     @Override
     public LogisticsAdapter logistics(String channel) {
         return require(channel, Capability.LOGISTICS, LogisticsAdapter.class);
+    }
+
+    @Override
+    public AfterSaleAdapter afterSale(String channel) {
+        return require(channel, Capability.AFTER_SALE, AfterSaleAdapter.class);
     }
 
     @Override

@@ -81,6 +81,9 @@ class OrderServiceTest {
     @Mock
     private com.tserp.infra.alert.AlertService alertService;
 
+    @Mock
+    private com.tserp.oms.recipient.RecipientGateway recipientGateway;
+
     @InjectMocks
     private OrderServiceImpl orderService;
 
