@@ -26,4 +26,7 @@ public interface ReportService {
 
     /** 分拣人效：近 N 天各分拣员日入库量 */
     List<ReportVOs.SorterKpiRow> sorterKpi(int days);
+
+    /** 进货估值-供应商维度：孔网估值(Σ ref_price) vs 成本，毛估 */
+    List<ReportVOs.PurchaseValueRow> purchaseValue();
 }

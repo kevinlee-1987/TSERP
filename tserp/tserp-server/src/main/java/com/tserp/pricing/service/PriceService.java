@@ -3,6 +3,8 @@ package com.tserp.pricing.service;
 import com.tserp.api.dto.scan.PriceInfoVO;
 import com.tserp.pricing.provider.PriceInfo;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -25,4 +27,12 @@ public interface PriceService {
      * @return 所有源都未命中/失败返回 empty
      */
     Optional<PriceInfo> refresh(String isbn13);
+
+    /**
+     * 外部爬虫（浏览器插件 T1.2b）回填：由孔网在售价格列表算 最低/中位/最高，落快照+写缓存（源=kongfz）。
+     *
+     * @param prices      当页在售价格列表
+     * @param onSaleCount 在售家数；为空时用 prices 数量兜底
+     */
+    void ingest(String isbn13, List<BigDecimal> prices, Integer onSaleCount);
 }

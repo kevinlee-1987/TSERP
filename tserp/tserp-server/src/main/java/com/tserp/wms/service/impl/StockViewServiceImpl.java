@@ -22,10 +22,8 @@ import com.tserp.wms.service.StockViewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -43,51 +41,48 @@ public class StockViewServiceImpl implements StockViewService {
 
     @Override
     public PageVO<StockAggVO> aggregatePage(long current, long size, String keyword) {
-        // 库存量级=在库册数，内存分组可支撑日万册规模；数据量再涨换 SQL GROUP BY
-        List<BookItem> items = bookItemMapper.selectList(Wrappers.<BookItem>lambdaQuery()
-                .in(BookItem::getStatus, BookItemStatus.IN_STOCK.name(), BookItemStatus.LOCKED.name())
-                .eq(CharSequenceUtil.isNotBlank(keyword), BookItem::getIsbn13, keyword));
+        // ISBN+品相 维度的在库/锁定计数由 SQL GROUP BY + LIMIT 完成，仅本页取库位分布，避免全量入内存
+        String kw = CharSequenceUtil.isBlank(keyword) ? null : keyword;
+        long offset = (current - 1) * size;
 
-        Map<Long, String> locationCodes = locationCodeMap();
+        List<Map<String, Object>> aggRows = bookItemMapper.aggregatePage(kw, offset, size);
+        long total = bookItemMapper.aggregateGroupCount(kw);
 
+        List<String> isbns = aggRows.stream()
+                .map(r -> (String) r.get("isbn13")).distinct().toList();
+
+        // 本页 ISBN 的库位分布，按 (isbn, 品相) 归组
         record Key(String isbn, String grade) {
         }
-        Map<Key, List<BookItem>> grouped = items.stream()
-                .collect(Collectors.groupingBy(i -> new Key(i.getIsbn13(), i.getConditionGrade())));
+        Map<Key, List<StockAggVO.LocationCount>> distByKey = isbns.isEmpty() ? Map.of()
+                : bookItemMapper.locationDist(isbns).stream().collect(Collectors.groupingBy(
+                        d -> new Key((String) d.get("isbn13"), (String) d.get("conditionGrade")),
+                        Collectors.mapping(d -> StockAggVO.LocationCount.builder()
+                                .locationCode((String) d.get("locationCode"))
+                                .count(asLong(d.get("cnt")))
+                                .build(), Collectors.toList())));
 
-        List<StockAggVO> rows = grouped.entrySet().stream()
-                .map(e -> {
-                    List<BookItem> group = e.getValue();
-                    Map<String, Long> dist = group.stream()
-                            .filter(i -> i.getLocationId() != null)
-                            .collect(Collectors.groupingBy(
-                                    i -> locationCodes.getOrDefault(i.getLocationId(), "?"),
-                                    Collectors.counting()));
+        List<StockAggVO> pageRows = aggRows.stream()
+                .map(r -> {
+                    String isbn = (String) r.get("isbn13");
+                    String grade = (String) r.get("conditionGrade");
                     return StockAggVO.builder()
-                            .isbn13(e.getKey().isbn())
-                            .conditionGrade(e.getKey().grade())
-                            .inStockCount(group.stream()
-                                    .filter(i -> BookItemStatus.IN_STOCK.name().equals(i.getStatus())).count())
-                            .lockedCount(group.stream()
-                                    .filter(i -> BookItemStatus.LOCKED.name().equals(i.getStatus())).count())
-                            .locationDist(dist.entrySet().stream()
-                                    .map(d -> StockAggVO.LocationCount.builder()
-                                            .locationCode(d.getKey()).count(d.getValue()).build())
-                                    .sorted(Comparator.comparing(StockAggVO.LocationCount::getLocationCode))
-                                    .toList())
+                            .isbn13(isbn)
+                            .conditionGrade(grade)
+                            .inStockCount(asLong(r.get("inStockCount")))
+                            .lockedCount(asLong(r.get("lockedCount")))
+                            .locationDist(distByKey.getOrDefault(new Key(isbn, grade), List.of()))
+                            .title(catalogService.matchTitleOnly(isbn).orElse(null))
                             .build();
                 })
-                .sorted(Comparator.comparing(StockAggVO::getIsbn13)
-                        .thenComparing(StockAggVO::getConditionGrade))
                 .toList();
 
-        // 书名批量补全
-        rows.forEach(row -> catalogService.matchTitleOnly(row.getIsbn13()).ifPresent(row::setTitle));
-
-        long total = rows.size();
-        List<StockAggVO> pageRows = rows.stream()
-                .skip((current - 1) * size).limit(size).toList();
         return new PageVO<>(pageRows, total, current, size);
+    }
+
+    /** SUM/COUNT 聚合列 JDBC 可能返回 BigDecimal/Long，统一取 long */
+    private static long asLong(Object v) {
+        return v == null ? 0L : ((Number) v).longValue();
     }
 
     @Override

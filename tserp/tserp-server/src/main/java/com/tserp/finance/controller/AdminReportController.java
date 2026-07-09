@@ -49,4 +49,10 @@ public class AdminReportController {
     public Result<List<ReportVOs.SorterKpiRow>> sorterKpi(@RequestParam(defaultValue = "7") int days) {
         return Result.ok(reportService.sorterKpi(days));
     }
+
+    @Operation(summary = "进货估值-供应商维度", description = "各供应商孔网估值(Σ参考价) vs 成本 + 毛估")
+    @GetMapping("/purchase-value")
+    public Result<List<ReportVOs.PurchaseValueRow>> purchaseValue() {
+        return Result.ok(reportService.purchaseValue());
+    }
 }

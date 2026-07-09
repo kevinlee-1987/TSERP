@@ -80,6 +80,13 @@ public class AdminPricingController {
         return Result.ok(Map.of("enqueued", count, "queuePending", fetchQueue.pendingCount()));
     }
 
+    @Operation(summary = "手动触发全书目预抓", description = "全书目中缺价/过期的 ISBN 入队（每日 Job 同逻辑），交插件抓")
+    @PostMapping("/price-refresh/enrich")
+    public Result<Map<String, Object>> enrich() {
+        int count = priceRefreshJob.enrichDaily();
+        return Result.ok(Map.of("enqueued", count, "queuePending", fetchQueue.pendingCount()));
+    }
+
     @Operation(summary = "单 ISBN 强制实时刷新", description = "同步调价格源链，上架定价前用最新价")
     @PostMapping("/price-refresh/{isbn}")
     public Result<Map<String, Object>> refreshOne(@PathVariable String isbn) {

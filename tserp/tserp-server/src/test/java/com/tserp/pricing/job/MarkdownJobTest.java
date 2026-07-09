@@ -1,7 +1,7 @@
 package com.tserp.pricing.job;
 
 import com.tserp.api.enums.ListingStatus;
-import com.tserp.channel.adapter.ChannelAdapter;
+import com.tserp.channel.adapter.spi.ProductAdapter;
 import com.tserp.channel.service.ChannelGateway;
 import com.tserp.product.entity.Listing;
 import com.tserp.product.mapper.ListingMapper;
@@ -61,7 +61,7 @@ class MarkdownJobTest {
     private com.tserp.system.service.OperationLogService operationLogService;
 
     @Mock
-    private ChannelAdapter adapter;
+    private ProductAdapter adapter;
 
     @InjectMocks
     private ListingServiceImpl listingService;
@@ -96,7 +96,7 @@ class MarkdownJobTest {
 
     @BeforeEach
     void setUp() {
-        when(channelGateway.adapter("KONGFZ")).thenReturn(adapter);
+        when(channelGateway.product("KONGFZ")).thenReturn(adapter);
     }
 
     @Test

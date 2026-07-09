@@ -2,6 +2,7 @@ package com.tserp.oms.service;
 
 import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.order.OrderVO;
+import com.tserp.api.enums.OrderStatus;
 import com.tserp.channel.adapter.ChannelOrderDTO;
 
 /**
@@ -22,4 +23,7 @@ public interface OrderService {
     Long ingest(String channel, ChannelOrderDTO dto);
 
     PageVO<OrderVO> page(long current, long size, String channel, String status);
+
+    /** 按状态计数（工作台统计用） */
+    long countByStatus(OrderStatus status);
 }

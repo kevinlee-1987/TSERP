@@ -15,6 +15,7 @@ import com.tserp.common.util.IsbnUtil;
 import com.tserp.finance.service.PurchaseService;
 import com.tserp.inbound.service.CpclBuilder;
 import com.tserp.inbound.service.InboundService;
+import com.tserp.inbound.entity.RejectLog;
 import com.tserp.inbound.service.ItemCodeGenerator;
 import com.tserp.infra.idempotent.IdempotentHelper;
 import com.tserp.pricing.engine.PricingEngine;
@@ -52,6 +53,7 @@ public class InboundServiceImpl implements InboundService {
     private final LocationService locationService;
     private final StockLogService stockLogService;
     private final PurchaseService purchaseService;
+    private final com.tserp.inbound.service.RejectLogService rejectLogService;
 
     @Override
     public InboundVO inbound(InboundRequest req, Long operatorId) {
@@ -68,8 +70,18 @@ public class InboundServiceImpl implements InboundService {
         }
 
         if (!"IN".equals(req.getDecision())) {
-            // 打回/报废：不产生实例码；台账明细 TODO(BIZ) 打回单/报废称斤单待业务确认
-            log.info("分拣决策 {} isbn={} operator={}", req.getDecision(), isbn13, operatorId);
+            // 打回/报废：不产生实例码，仅入台账留痕（request_id 幂等）。
+            // TODO(BIZ): 报废称斤计重/打回退供的金额结算维度待业务确认，此处先留决策台账。
+            RejectLog rl = new RejectLog();
+            rl.setRequestId(req.getRequestId());
+            rl.setIsbn13(isbn13);
+            rl.setGrade(grade.name());
+            rl.setDecision(req.getDecision());
+            rl.setDefectTags(req.getDefectTags() == null ? null : JSONUtil.toJsonStr(req.getDefectTags()));
+            rl.setBatchId(req.getBatchId());
+            rl.setOperatorId(operatorId);
+            rejectLogService.record(rl);
+            log.info("分拣决策 {} isbn={} operator={} 已入台账", req.getDecision(), isbn13, operatorId);
             return InboundVO.builder().build();
         }
 

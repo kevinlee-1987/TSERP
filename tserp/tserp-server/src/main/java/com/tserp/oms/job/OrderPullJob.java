@@ -2,6 +2,7 @@ package com.tserp.oms.job;
 
 import com.tserp.api.enums.Channel;
 import com.tserp.channel.adapter.ChannelOrderDTO;
+import com.tserp.channel.adapter.spi.Capability;
 import com.tserp.channel.service.ChannelGateway;
 import com.tserp.oms.service.OrderService;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +39,12 @@ public class OrderPullJob {
         lastPullAt = LocalDateTime.now();
         int total = 0;
         for (Channel channel : Channel.values()) {
+            // 不支持订单能力的渠道（如仅商品的平台）优雅跳过，不必 try/catch
+            if (!channelGateway.supports(channel.name(), Capability.ORDER)) {
+                continue;
+            }
             try {
-                List<ChannelOrderDTO> orders = channelGateway.adapter(channel.name()).pullOrders(since);
+                List<ChannelOrderDTO> orders = channelGateway.order(channel.name()).pullOrders(since);
                 for (ChannelOrderDTO dto : orders) {
                     try {
                         orderService.ingest(channel.name(), dto);

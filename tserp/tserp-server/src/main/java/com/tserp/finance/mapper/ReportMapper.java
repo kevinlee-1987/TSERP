@@ -30,9 +30,14 @@ public interface ReportMapper {
             """)
     List<Map<String, Object>> dailyOutbound(@Param("since") LocalDateTime since);
 
+    /**
+     * 日销售额。兜底口径：渠道不回传付款时间(paid_at 为空)时按 created_at 计日，
+     * 避免已付款订单因缺 paid_at 被漏计为 0（status 已排除未付/关闭单）。
+     */
     @Select("""
-            SELECT DATE_FORMAT(paid_at, '%Y-%m-%d') AS d, IFNULL(SUM(amount), 0) AS amt
-            FROM orders WHERE paid_at >= #{since} AND status NOT IN ('CLOSED', 'WAIT_PAY')
+            SELECT DATE_FORMAT(COALESCE(paid_at, created_at), '%Y-%m-%d') AS d, IFNULL(SUM(amount), 0) AS amt
+            FROM orders
+            WHERE COALESCE(paid_at, created_at) >= #{since} AND status NOT IN ('CLOSED', 'WAIT_PAY')
             GROUP BY d ORDER BY d
             """)
     List<Map<String, Object>> dailySales(@Param("since") LocalDateTime since);
@@ -106,4 +111,18 @@ public interface ReportMapper {
             ORDER BY d DESC, cnt DESC
             """)
     List<Map<String, Object>> sorterKpi(@Param("since") LocalDateTime since);
+
+    /** 进货估值-供应商维度：批次数/册数/孔网估值(Σ ref_price)/成本(Σ批次成本，子查询避免逐册重复计) */
+    @Select("""
+            SELECT s.id AS supplierId, s.name AS supplierName,
+                   (SELECT COUNT(*) FROM purchase_batch pb WHERE pb.supplier_id = s.id) AS batchCount,
+                   (SELECT IFNULL(SUM(pb.total_cost), 0) FROM purchase_batch pb WHERE pb.supplier_id = s.id) AS totalCost,
+                   (SELECT COUNT(*) FROM book_item bi JOIN purchase_batch pb2 ON pb2.id = bi.purchase_batch_id
+                      WHERE pb2.supplier_id = s.id AND bi.status != 'SCRAP') AS itemCount,
+                   (SELECT IFNULL(SUM(bi.ref_price), 0) FROM book_item bi JOIN purchase_batch pb3 ON pb3.id = bi.purchase_batch_id
+                      WHERE pb3.supplier_id = s.id AND bi.status != 'SCRAP') AS estValue
+            FROM supplier s
+            ORDER BY estValue DESC
+            """)
+    List<Map<String, Object>> purchaseValueBySupplier();
 }

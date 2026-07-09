@@ -77,6 +77,12 @@ class ImagePipelineTest {
     @Mock
     private ImageProcessor mockProcessor;
 
+    @Mock
+    private com.tserp.wms.service.BookItemService bookItemService;
+
+    @Mock
+    private com.tserp.wms.service.BookItemImageService bookItemImageService;
+
     @InjectMocks
     private ImageTaskServiceImpl imageTaskService;
 
@@ -99,7 +105,7 @@ class ImagePipelineTest {
         listing.setId(1L);
         when(listingMapper.selectById(1L)).thenReturn(listing);
 
-        imageTaskService.handleTask("t1", 1L, keys);
+        imageTaskService.handleTask("t1", ImageTaskServiceImpl.TARGET_LISTING, 1L, keys);
 
         ArgumentCaptor<Listing> captor = ArgumentCaptor.forClass(Listing.class);
         verify(listingMapper).updateById(captor.capture());
@@ -114,7 +120,7 @@ class ImagePipelineTest {
     void handleTaskFailureMarksFailed() {
         when(fileStorage.load(anyString())).thenThrow(new RuntimeException("io error"));
 
-        imageTaskService.handleTask("t2", 1L, List.of("images/orig/1/a.jpg"));
+        imageTaskService.handleTask("t2", ImageTaskServiceImpl.TARGET_LISTING, 1L, List.of("images/orig/1/a.jpg"));
 
         verify(listingMapper, org.mockito.Mockito.never()).updateById(any(Listing.class));
         verify(valueOps).set(eq("tserp:image:task:t2"), contains("FAILED"), any());

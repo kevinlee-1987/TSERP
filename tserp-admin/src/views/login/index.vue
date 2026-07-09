@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import BrandLogo from '@/components/BrandLogo.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -32,7 +33,10 @@ async function handleLogin() {
 <template>
   <div class="login-page">
     <el-card class="login-card">
-      <h2 class="title">TSERP 二手图书 ERP</h2>
+      <div class="brand">
+        <BrandLogo :size="46" />
+        <h2 class="title">拾贝图书ERP</h2>
+      </div>
       <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="handleLogin">
         <el-form-item prop="username">
           <el-input v-model="form.username" placeholder="用户名" autofocus />
@@ -60,10 +64,19 @@ async function handleLogin() {
   width: 380px;
   padding: 12px 8px;
 }
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
 .title {
   text-align: center;
-  margin-bottom: 24px;
+  margin: 0;
   font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
 }
 .submit {
   width: 100%;

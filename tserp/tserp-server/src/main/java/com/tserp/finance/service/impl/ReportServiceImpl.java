@@ -114,6 +114,23 @@ public class ReportServiceImpl implements ReportService {
                 .toList();
     }
 
+    @Override
+    public List<ReportVOs.PurchaseValueRow> purchaseValue() {
+        return reportMapper.purchaseValueBySupplier().stream().map(row -> {
+            BigDecimal est = decimal(row.get("estValue"));
+            BigDecimal cost = decimal(row.get("totalCost"));
+            return ReportVOs.PurchaseValueRow.builder()
+                    .supplierId(count(row.get("supplierId")))
+                    .supplierName(row.get("supplierName") == null ? null : String.valueOf(row.get("supplierName")))
+                    .batchCount(count(row.get("batchCount")))
+                    .itemCount(count(row.get("itemCount")))
+                    .estValue(est)
+                    .totalCost(cost)
+                    .gross(est.subtract(cost))
+                    .build();
+        }).toList();
+    }
+
     private Map<String, Long> toCountMap(List<Map<String, Object>> rows) {
         return rows.stream().collect(Collectors.toMap(
                 m -> String.valueOf(m.get("d")), m -> count(m.get("cnt"))));

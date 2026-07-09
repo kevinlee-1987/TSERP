@@ -7,9 +7,11 @@ import com.tserp.api.enums.ScanSuggestion;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.impl.ScanServiceImpl;
 import com.tserp.common.exception.BizException;
+import com.tserp.api.dto.scan.PriceInfoVO;
 import com.tserp.pricing.engine.PricingEngine;
 import com.tserp.pricing.engine.PricingResult;
 import com.tserp.pricing.service.PriceService;
+import com.tserp.system.service.MessageService;
 import com.tserp.wms.service.StockQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class ScanServiceTest {
     @Mock
     private PricingEngine pricingEngine;
 
+    @Mock
+    private MessageService messageService;
+
     @InjectMocks
     private ScanServiceImpl scanService;
 
@@ -79,6 +84,46 @@ class ScanServiceTest {
         assertEquals("红楼梦", vo.getCatalog().getTitle());
         assertEquals(ScanSuggestion.BUY, vo.getSuggestion());
         assertEquals(new java.math.BigDecimal("20.00"), vo.getRefPrice());
+    }
+
+    @Test
+    @DisplayName("命中高价书 RARE → 写消息中心(WARN, title 含 ISBN, 24h 去重)")
+    void hitRareNotifiesMessageCenter() {
+        BookCatalog c = new BookCatalog();
+        c.setIsbn13("9787020002207");
+        c.setTitle("脂砚斋重评石头记");
+        c.setStatus(CatalogStatus.NORMAL.getCode());
+        when(catalogService.matchByIsbn("9787020002207")).thenReturn(Optional.of(c));
+        when(priceService.getPriceInfo("9787020002207")).thenReturn(Optional.of(
+                PriceInfoVO.builder().onSaleCount(2).medianPrice(new java.math.BigDecimal("380.00")).build()));
+        when(pricingEngine.evaluate(any(), any(), any(), any(), any())).thenReturn(
+                PricingResult.builder()
+                        .refPrice(new java.math.BigDecimal("300.00"))
+                        .suggestion(ScanSuggestion.RARE).build());
+
+        scanService.scan(req("9787020002207"));
+
+        org.mockito.ArgumentCaptor<String> titleCap = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(messageService).publishDeduped(
+                org.mockito.ArgumentMatchers.eq("WARN"), titleCap.capture(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(24));
+        assertEquals(true, titleCap.getValue().contains("9787020002207"));
+    }
+
+    @Test
+    @DisplayName("命中 BUY → 不写消息中心")
+    void hitBuyNoMessage() {
+        BookCatalog c = new BookCatalog();
+        c.setIsbn13("9787020002207");
+        c.setStatus(CatalogStatus.NORMAL.getCode());
+        when(catalogService.matchByIsbn(any())).thenReturn(Optional.of(c));
+        when(pricingEngine.evaluate(any(), any(), any(), any(), any())).thenReturn(
+                PricingResult.builder().suggestion(ScanSuggestion.BUY).build());
+
+        scanService.scan(req("9787020002207"));
+
+        org.mockito.Mockito.verify(messageService, org.mockito.Mockito.never())
+                .publishDeduped(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

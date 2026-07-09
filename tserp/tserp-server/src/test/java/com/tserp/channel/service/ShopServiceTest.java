@@ -1,6 +1,5 @@
 package com.tserp.channel.service;
 
-import com.tserp.channel.adapter.ChannelAdapter;
 import com.tserp.channel.entity.ChannelShop;
 import com.tserp.channel.mapper.ChannelShopMapper;
 import com.tserp.channel.service.impl.ShopServiceImpl;
@@ -44,9 +43,6 @@ class ShopServiceTest {
     @Mock
     private AlertService alertService;
 
-    @Mock
-    private ChannelAdapter adapter;
-
     private final AesCipher aesCipher = new AesCipher("test-key");
 
     @Test
@@ -71,7 +67,7 @@ class ShopServiceTest {
         shop.setId(1L);
         when(shopMapper.selectById(1L)).thenReturn(shop);
 
-        service().save(1L, "key123456", "plain-secret", true);
+        service().save(1L, "key123456", "plain-secret", null, null, true);
 
         ArgumentCaptor<ChannelShop> captor = ArgumentCaptor.forClass(ChannelShop.class);
         verify(shopMapper).updateById(captor.capture());
@@ -89,9 +85,8 @@ class ShopServiceTest {
         expiring.setShopName("Mock孔夫子书店");
         expiring.setTokenExpireAt(LocalDateTime.now().plusDays(1));
         when(shopMapper.selectList(any())).thenReturn(List.of(expiring));
-        when(channelGateway.adapter("KONGFZ")).thenReturn(adapter);
         LocalDateTime newExpiry = LocalDateTime.now().plusDays(30);
-        when(adapter.refreshToken(1L)).thenReturn(newExpiry);
+        when(channelGateway.refreshToken("KONGFZ", 1L)).thenReturn(newExpiry);
 
         int refreshed = service().refreshExpiring(3);
 
@@ -110,8 +105,7 @@ class ShopServiceTest {
         shop.setShopName("Mock拼多多店");
         shop.setTokenExpireAt(LocalDateTime.now());
         when(shopMapper.selectList(any())).thenReturn(List.of(shop));
-        when(channelGateway.adapter("PDD")).thenReturn(adapter);
-        when(adapter.refreshToken(1L)).thenThrow(new RuntimeException("auth expired"));
+        when(channelGateway.refreshToken("PDD", 1L)).thenThrow(new RuntimeException("auth expired"));
 
         int refreshed = service().refreshExpiring(3);
 

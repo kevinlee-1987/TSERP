@@ -14,7 +14,8 @@ import com.tserp.api.enums.ListingMode;
 import com.tserp.api.enums.ListingStatus;
 import com.tserp.catalog.entity.BookCatalog;
 import com.tserp.catalog.service.BookCatalogService;
-import com.tserp.channel.adapter.ChannelAdapter;
+import com.tserp.channel.adapter.spi.ProductAdapter;
+import com.tserp.channel.adapter.spi.StockAdapter;
 import com.tserp.channel.adapter.PublishCommand;
 import com.tserp.channel.adapter.PublishResult;
 import com.tserp.channel.entity.ChannelShop;
@@ -65,6 +66,7 @@ public class ListingServiceImpl implements ListingService {
     private final BookCatalogService catalogService;
     private final StockQueryService stockQueryService;
     private final BookItemService bookItemService;
+    private final com.tserp.wms.service.BookItemImageService bookItemImageService;
     private final com.tserp.infra.alert.AlertService alertService;
     private final com.tserp.system.service.OperationLogService operationLogService;
 
@@ -122,9 +124,11 @@ public class ListingServiceImpl implements ListingService {
             listing.setTitle(title);
             listing.setPrice(price);
             listing.setQty(avail);
+            // AGGR 主图 = 孔网/ISBN 标准封面（参考图）；每本实拍随货
+            List<String> images = coverImages(catalog);
             fillPublishOutcome(listing, channel, PublishCommand.builder()
                     .isbn13(isbn13).title(title).conditionGrade(grade)
-                    .price(price).qty(avail).build());
+                    .price(price).qty(avail).images(images).build());
             listingMapper.insert(listing);
             operationLogService.record(null, "product", "publish",
                     cn.hutool.json.JSONUtil.toJsonStr(Map.of("channel", channel,
@@ -177,18 +181,32 @@ public class ListingServiceImpl implements ListingService {
             listing.setTitle(title);
             listing.setPrice(price);
             listing.setQty(1);
+            // SINGLE 主图 = 该 book_item 实拍图（一书一拍）；无实拍则回退标准封面
+            List<String> images = bookItemImageService.mainUrls(item.getId());
+            if (images.isEmpty()) {
+                log.warn("SINGLE 上架无实拍图，回退标准封面 itemCode={}", item.getItemCode());
+                images = coverImages(catalog);
+            }
             fillPublishOutcome(listing, channel, PublishCommand.builder()
                     .isbn13(item.getIsbn13()).title(title).conditionGrade(item.getConditionGrade())
-                    .price(price).qty(1).build());
+                    .price(price).qty(1).images(images).build());
             listingMapper.insert(listing);
             results.add(toVO(listing));
         }
         return results;
     }
 
+    /** 标准封面作参考图（AGGR 主图 / SINGLE 无实拍时回退）；无封面返回空表。 */
+    private static List<String> coverImages(Optional<BookCatalog> catalog) {
+        return catalog.map(BookCatalog::getCoverUrl)
+                .filter(CharSequenceUtil::isNotBlank)
+                .map(List::<String>of)
+                .orElseGet(List::of);
+    }
+
     private void fillPublishOutcome(Listing listing, String channel, PublishCommand command) {
         try {
-            PublishResult result = channelGateway.adapter(channel).publish(command);
+            PublishResult result = channelGateway.product(channel).publish(command);
             if (result.isSuccess()) {
                 listing.setChannelItemId(result.getChannelItemId());
                 listing.setStatus(result.isPendingManual()
@@ -212,7 +230,7 @@ public class ListingServiceImpl implements ListingService {
             throw new BizException(ErrorCode.NOT_FOUND, "链接不存在");
         }
         if (listing.getChannelItemId() != null) {
-            channelGateway.adapter(listing.getChannel()).offShelf(listing.getChannelItemId());
+            channelGateway.product(listing.getChannel()).offShelf(listing.getChannelItemId());
         }
         listing.setStatus(ListingStatus.OFF_SHELF.name());
         listing.setSyncedAt(LocalDateTime.now());
@@ -235,19 +253,20 @@ public class ListingServiceImpl implements ListingService {
             return 0;
         }
         for (Listing listing : listings) {
-            ChannelAdapter adapter = channelGateway.adapter(listing.getChannel());
             boolean ok;
             if (avail > 0) {
-                // 聚合链接只减库存，不下架
-                ok = withRetry(() -> adapter.updateStock(listing.getChannelItemId(), avail),
+                // 聚合链接只减库存，不下架（STOCK 能力）
+                StockAdapter stock = channelGateway.stock(listing.getChannel());
+                ok = withRetry(() -> stock.updateStock(listing.getChannelItemId(), avail),
                         listing, "updateStock(" + avail + ")");
                 if (ok && ListingStatus.SOLD_OUT.name().equals(listing.getStatus())) {
                     listing.setStatus(ListingStatus.ON_SALE.name());
                     log.info("聚合链接 {} 补货恢复上架, avail={}", listing.getChannelItemId(), avail);
                 }
             } else {
-                // 售罄才下架
-                ok = withRetry(() -> adapter.offShelf(listing.getChannelItemId()),
+                // 售罄才下架（PRODUCT 能力）
+                ProductAdapter product = channelGateway.product(listing.getChannel());
+                ok = withRetry(() -> product.offShelf(listing.getChannelItemId()),
                         listing, "offShelf");
                 if (ok) {
                     listing.setStatus(ListingStatus.SOLD_OUT.name());
@@ -280,7 +299,7 @@ public class ListingServiceImpl implements ListingService {
                 .ne(Listing::getId, sold.getId())
                 .in(Listing::getStatus, ACTIVE_STATUSES));
         for (Listing other : others) {
-            ChannelAdapter adapter = channelGateway.adapter(other.getChannel());
+            ProductAdapter adapter = channelGateway.product(other.getChannel());
             boolean ok = withRetry(() -> adapter.offShelf(other.getChannelItemId()), other, "offShelf");
             if (ok) {
                 other.setStatus(ListingStatus.OFF_SHELF.name());
@@ -414,7 +433,7 @@ public class ListingServiceImpl implements ListingService {
                 continue;
             }
             try {
-                channelGateway.adapter(listing.getChannel())
+                channelGateway.product(listing.getChannel())
                         .updatePrice(listing.getChannelItemId(), newPrice);
                 listing.setPrice(newPrice);
                 listing.setSyncedAt(LocalDateTime.now());

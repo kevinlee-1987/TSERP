@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
@@ -51,10 +52,19 @@ class MainActivity : ComponentActivity() {
                 // token 读取完成前不渲染导航，避免登录态闪跳
                 when (token) {
                     null -> Unit
-                    else -> NavHost(
-                        navController = navController,
-                        startDestination = if (token!!.isEmpty()) "login" else "home",
-                    ) {
+                    else -> {
+                        // token 被清空（401 兜底或主动登出）→ 无论当前在哪一屏，强制回登录页
+                        LaunchedEffect(token) {
+                            if (token!!.isEmpty() &&
+                                navController.currentDestination?.route.let { it != null && it != "login" }
+                            ) {
+                                navController.navigate("login") { popUpTo(0) { inclusive = true } }
+                            }
+                        }
+                        NavHost(
+                            navController = navController,
+                            startDestination = if (token!!.isEmpty()) "login" else "home",
+                        ) {
                         composable("login") {
                             LoginScreen(onLoggedIn = {
                                 navController.navigate("home") { popUpTo("login") { inclusive = true } }
@@ -75,8 +85,14 @@ class MainActivity : ComponentActivity() {
                         composable("sorting") {
                             com.tserp.pda.ui.sorting.SortingScreen(onBack = { navController.popBackStack() })
                         }
+                        composable("acquisition") {
+                            com.tserp.pda.ui.acquisition.AcquisitionScreen(onBack = { navController.popBackStack() })
+                        }
                         composable("bind") {
                             com.tserp.pda.ui.bind.BindScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable("photo") {
+                            com.tserp.pda.ui.photo.PhotoScreen(onBack = { navController.popBackStack() })
                         }
                         composable("pick") {
                             com.tserp.pda.ui.pick.PickScreen(onBack = { navController.popBackStack() })
@@ -86,6 +102,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("query") {
                             com.tserp.pda.ui.wms.QueryScreen(onBack = { navController.popBackStack() })
+                        }
                         }
                     }
                 }

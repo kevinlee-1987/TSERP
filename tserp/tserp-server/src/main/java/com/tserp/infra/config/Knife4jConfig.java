@@ -16,7 +16,7 @@ public class Knife4jConfig {
     @Bean
     public OpenAPI tserpOpenApi() {
         return new OpenAPI().info(new Info()
-                .title("TSERP 二手图书 ERP")
+                .title("拾贝图书ERP")
                 .description("PDA 端 /api/pda/**，管理端 /api/admin/**，回调 /api/open/**；除登录外均需请求头 tserp-token")
                 .version("0.1.0"));
     }

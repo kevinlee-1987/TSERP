@@ -33,6 +33,13 @@ public final class IsbnUtil {
         return s;
     }
 
+    /** 校验 13 位纯数字 ISBN 的校验位（不抛异常，供大批量导入过滤用） */
+    public static boolean isValidIsbn13(String isbn13) {
+        return isbn13 != null && isbn13.length() == 13
+                && isbn13.chars().allMatch(Character::isDigit)
+                && validIsbn13(isbn13);
+    }
+
     private static String toIsbn13(String isbn10) {
         String base = "978" + isbn10.substring(0, 9);
         return base + checksum13(base);

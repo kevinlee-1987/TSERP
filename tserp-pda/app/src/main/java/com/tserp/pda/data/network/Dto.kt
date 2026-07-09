@@ -133,3 +133,68 @@ data class PickTaskVO(
     val status: String?,
     val remaining: Long?,
 )
+
+// ---- 收书现场评估（A4） ----
+
+/** 离线评估索引行（服务端下发原料，端上按规则本地算价） */
+data class AcqIndexRow(
+    val isbn13: String,
+    val title: String?,
+    val medianPrice: Double?,
+    val onSaleCount: Int?,
+    val inStock: Int?,
+    val blacklist: Boolean?,
+    val origPrice: Double?,
+    val capturedAtMillis: Long?,
+)
+
+/** 定价规则（端上离线算 收/不收/建议价） */
+data class PricingRuleVO(
+    val id: Long?,
+    val scope: String?,
+    val scopeValue: String?,
+    val gradeFactors: Map<String, Double>?,
+    val buyFactor: Double?,
+    val floorPrice: Double?,
+    val rareOnsaleThreshold: Int?,
+)
+
+/** 单次收书扫码记录（离线队列上传，requestId 幂等） */
+data class AcqScanItem(
+    val requestId: String,
+    val isbn13: String,
+    val grade: String?,
+    val suggestion: String?,
+    val suggestBuyPrice: Double?,
+    val actualBuyPrice: Double?,
+    val decision: String,
+    val refPrice: Double?,
+    val medianPrice: Double?,
+    val device: String?,
+    val scannedAt: String?,
+)
+
+data class AcqLogReq(val items: List<AcqScanItem>)
+
+// ---- 采购批次（分拣归集：供应商/批次估值） ----
+
+data class SupplierVO(
+    val id: Long,
+    val name: String?,
+)
+
+data class PurchaseBatchVO(
+    val id: Long,
+    val batchNo: String?,
+    val supplierId: Long?,
+    val supplierName: String?,
+    val actualQty: Int?,
+    val status: String?,
+)
+
+data class BatchCreateReq(
+    val supplierId: Long,
+    val totalWeight: Double? = null,
+    val expectQty: Int? = null,
+    val totalCost: Double? = null,
+)

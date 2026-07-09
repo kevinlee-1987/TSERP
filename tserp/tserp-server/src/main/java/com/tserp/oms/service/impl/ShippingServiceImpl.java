@@ -50,6 +50,7 @@ public class ShippingServiceImpl implements ShippingService {
     private final StockLogService stockLogService;
     private final ChannelGateway channelGateway;
     private final com.tserp.system.service.OperationLogService operationLogService;
+    private final com.tserp.oms.service.ShipmentCallbackService shipmentCallbackService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -92,10 +93,13 @@ public class ShippingServiceImpl implements ShippingService {
 
         // 发货回传渠道（Mock 阶段留痕；失败不回滚本地发货，告警人工补传 TODO(BIZ)）
         try {
-            channelGateway.adapter(order.getChannel())
+            channelGateway.logistics(order.getChannel())
                     .pushShipment(order.getChannelOrderNo(), req.getCarrier(), req.getTrackingNo());
         } catch (Exception e) {
+            // 本地发货不回滚；失败入补传队列，定时/人工重试至成功（不再仅打日志）
             log.error("发货回传失败 {}/{}: {}", order.getChannel(), order.getChannelOrderNo(), e.getMessage());
+            shipmentCallbackService.recordFailure(order.getId(), order.getChannel(),
+                    order.getChannelOrderNo(), req.getCarrier(), req.getTrackingNo(), e.getMessage());
         }
         operationLogService.record(operatorId, "oms", "ship",
                 cn.hutool.json.JSONUtil.toJsonStr(java.util.Map.of(

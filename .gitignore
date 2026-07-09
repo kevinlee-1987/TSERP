@@ -28,8 +28,11 @@ tserp-pda/**/build/
 *.apk
 *.aab
 
-### 本地存储数据 ###
+### 本地存储数据（服务端 FileStorage ./data/files 等运行时目录） ###
 data/
+# 例外：源码里的 data 包（如 PDA 的 com.tserp.pda.data.*）不忽略
+!**/src/**/data/
+!**/src/**/data/**
 
 ### 本地配置（含密钥，禁止提交） ###
 *.local.yml

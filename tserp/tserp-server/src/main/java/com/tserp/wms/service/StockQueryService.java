@@ -30,4 +30,7 @@ public interface StockQueryService {
 
     /** 全部在库册（待上架队列聚合用） */
     List<com.tserp.wms.entity.BookItem> listInStockItems();
+
+    /** 批次孔网估值聚合：Σ ref_price + 册数（采购批次估值展示 / 报表按批次筛用） */
+    List<com.tserp.api.dto.purchase.BatchValueStat> aggregateByBatch(java.util.Collection<Long> batchIds);
 }
