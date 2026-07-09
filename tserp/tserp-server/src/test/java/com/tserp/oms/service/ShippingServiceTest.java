@@ -81,6 +81,9 @@ class ShippingServiceTest {
     @Mock
     private com.tserp.oms.service.LogisticsOrderService logisticsOrderService;
 
+    @Mock
+    private com.tserp.oms.service.ReturnInboundService returnInboundService;
+
     @InjectMocks
     private ShippingServiceImpl shippingService;
 
@@ -151,9 +154,8 @@ class ShippingServiceTest {
     }
 
     @Test
-    @DisplayName("RETURN 售后创建 → 册转退货质检 + RETURN流水 + 订单REFUNDING")
+    @DisplayName("RETURN 售后创建 → 委托退货入库 + 订单REFUNDING")
     void createReturnAfterSale() {
-        when(bookItemService.receiveReturn(11L)).thenReturn(true);
         AfterSaleDTO.CreateRequest req = new AfterSaleDTO.CreateRequest();
         req.setOrderId(1L);
         req.setType("RETURN");
@@ -161,8 +163,8 @@ class ShippingServiceTest {
 
         shippingService.createAfterSale(req);
 
-        verify(bookItemService).receiveReturn(11L);
-        verify(stockLogService).record(eq("TS-11"), eq(StockAction.RETURN), any(), any(), any(), any());
+        // 退货入库一书一码原语已收敛到 ReturnInboundService（此处只验委托）
+        verify(returnInboundService).receiveReturn(eq(1L), any());
         ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
         verify(orderMapper).updateById(captor.capture());
         assertEquals(OrderStatus.REFUNDING.name(), captor.getValue().getStatus());
@@ -178,17 +180,16 @@ class ShippingServiceTest {
     }
 
     @Test
-    @DisplayName("AC: 质检 RESALE → 册回 INBOUND(可降档), 售后DONE, 订单CLOSED")
+    @DisplayName("AC: 质检 RESALE → 委托退货质检, 售后DONE, 订单CLOSED")
     void recheckResale() {
         when(afterSaleMapper.selectById(5L)).thenReturn(pendingReturn());
-        when(bookItemService.recheckResale(11L, "P7")).thenReturn(true);
         AfterSaleDTO.RecheckRequest req = new AfterSaleDTO.RecheckRequest();
         req.setResult("RESALE");
         req.setConditionGrade("P7");
 
         shippingService.recheck(5L, req, 9L);
 
-        verify(bookItemService).recheckResale(11L, "P7");
+        verify(returnInboundService).recheck(eq(1L), eq(true), eq("P7"), eq(9L), any());
         ArgumentCaptor<AfterSale> captor = ArgumentCaptor.forClass(AfterSale.class);
         verify(afterSaleMapper).updateById(captor.capture());
         assertEquals("RESALE", captor.getValue().getRecheckResult());
@@ -196,16 +197,14 @@ class ShippingServiceTest {
     }
 
     @Test
-    @DisplayName("质检 SCRAP → 报废 + LOSS流水")
+    @DisplayName("质检 SCRAP → 委托退货质检(scrap)")
     void recheckScrap() {
         when(afterSaleMapper.selectById(5L)).thenReturn(pendingReturn());
-        when(bookItemService.recheckScrap(11L)).thenReturn(true);
         AfterSaleDTO.RecheckRequest req = new AfterSaleDTO.RecheckRequest();
         req.setResult("SCRAP");
 
         shippingService.recheck(5L, req, 9L);
 
-        verify(bookItemService).recheckScrap(11L);
-        verify(stockLogService).record(eq("TS-11"), eq(StockAction.LOSS), any(), any(), eq(9L), any());
+        verify(returnInboundService).recheck(eq(1L), eq(false), any(), eq(9L), any());
     }
 }

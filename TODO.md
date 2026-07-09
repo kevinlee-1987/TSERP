@@ -100,7 +100,12 @@
       - **Admin 只读**：`/api/admin/order/{id}/recipient`(仅脱敏永不返明文)、`/api/admin/after-sale-order/page`、`/api/admin/logistics/page`。
       - **验收**：13 新单测(网关 SELF往返/掩码/PDD不可解、售后幂等映射、物流 upsert) + 全量 128 单测过；运行时实测 V10 迁移干净应用、售后回调端到端(验签→ingest→未知订单兜底→幂等重放 status 覆盖→坏签 403 不落库)、Knife4j 4 新接口可见。※坑：mapper 必须在 `*.mapper` 包(@MapperScan `com.tserp.**.mapper`)，放 `oms.recipient` 会 bean 找不到启动失败——已移到 `oms.mapper`。
       - **TODO(T6.3)**：拼多多云 `tserp-pdd-proxy` 真实部署(mTLS)落地 `PddProxyRecipientProvider.open` 远端解密；退货售后入库联动一书一码(回 book_item+stock_log+防超卖补货)；物流轨迹推进(IN_TRANSIT/SIGNED via queryTrace)。
-- [ ] **T6.3 打通一个平台全链路**：建议拼多多（proxy 现成），跑 上架→订单回调→防超卖下架→发货回传→售后入库 全环；AfterSaleAdapter 真实实现落此。
+- [x] **T6.3 打通一个平台全链路（Mock-first，2026-07-09）**：canonical 售后闭环补齐——原缺口「退货入库联动一书一码」落地。
+      - **共用退货入库原语** `ReturnInboundService`：`receiveReturn`(订单各册 SOLD→RETURN_CHECK + RETURN 流水，缺册宽容)、`recheck`(resale RETURN_CHECK→INBOUND 可降档自动补货 / scrap SCRAP+LOSS)。手工售后(`ShippingService`)与平台售后(`AfterSaleOrderService`)**共用同一原语**，两入口对 book_item 状态迁移/stock_log 完全一致(消除重复)。
+      - **平台售后处理** `AfterSaleOrderService.agree/reject/recheck`：agree(PENDING→AGREED，退货类型联动退货入库，REFUND_ONLY 不动库存)+回传平台(`AfterSaleAdapter.agree`)；reject(→REJECTED+回传)；recheck(AGREED→CLOSED+质检)。ChannelGateway 无售后能力则跳过回传不阻断本地。Admin 3 动作接口(agree/reject/recheck)。
+      - **全环节现状**：上架(ListingService.publish)→订单回调(OrderService.ingest 锁册)→防超卖下架(syncChannels 售罄 offShelf/补货恢复、onSingleSold 跨渠道下架)→发货回传(ship→logistics_order+pushShipment+失败补传)→**售后入库(本次补齐)** 全通。
+      - **验收**：13 新单测(ReturnInboundService 收货/质检/缺册/非法品相/状态不符 + AfterSaleOrderService agree/reject/recheck 及守卫) + 全量 141 过；运行时实测完整售后闭环——播种 SOLD 册+订单+PENDING 售后 → agree(册 SOLD→RETURN_CHECK、售后 AGREED、stock_log RETURN) → recheck resale(册 RETURN_CHECK→INBOUND 且品相 P8→P7、售后 CLOSED)。
+      - **仍待（外部依赖）**：真拼多多 key + `tserp-pdd-proxy` 云部署(mTLS) 后把 Mock 换真适配器联调；物流轨迹推进(queryTrace)。
 - [ ] **T6.4 逐平台横向扩** / **T6.5 多平台对账报表**。
 
 ## C. 真实服务接入替换点（key/凭证到位即切配置）

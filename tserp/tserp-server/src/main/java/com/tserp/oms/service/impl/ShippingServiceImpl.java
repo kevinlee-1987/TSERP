@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tserp.api.dto.PageVO;
 import com.tserp.api.dto.order.AfterSaleDTO;
 import com.tserp.api.dto.order.ShipRequest;
-import com.tserp.api.enums.ConditionGrade;
 import com.tserp.api.enums.OrderStatus;
 import com.tserp.api.enums.StockAction;
 import com.tserp.channel.service.ChannelGateway;
@@ -52,6 +51,7 @@ public class ShippingServiceImpl implements ShippingService {
     private final com.tserp.system.service.OperationLogService operationLogService;
     private final com.tserp.oms.service.ShipmentCallbackService shipmentCallbackService;
     private final com.tserp.oms.service.LogisticsOrderService logisticsOrderService;
+    private final com.tserp.oms.service.ReturnInboundService returnInboundService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -127,17 +127,8 @@ public class ShippingServiceImpl implements ShippingService {
         afterSaleMapper.insert(afterSale);
 
         if ("RETURN".equals(req.getType())) {
-            // 退货收货：SOLD → RETURN_CHECK + RETURN 流水
-            List<OrderItem> items = orderItemMapper.selectList(
-                    Wrappers.<OrderItem>lambdaQuery().eq(OrderItem::getOrderId, order.getId()));
-            for (OrderItem item : items) {
-                bookItemService.findById(item.getBookItemId()).ifPresent(book -> {
-                    if (bookItemService.receiveReturn(book.getId())) {
-                        stockLogService.record(book.getItemCode(), StockAction.RETURN,
-                                null, null, null, "AS:" + afterSale.getId());
-                    }
-                });
-            }
+            // 退货收货：SOLD → RETURN_CHECK + RETURN 流水（与平台售后共用一书一码入库原语）
+            returnInboundService.receiveReturn(order.getId(), "AS:" + afterSale.getId());
         }
         order.setStatus(OrderStatus.REFUNDING.name());
         orderMapper.updateById(order);
@@ -161,34 +152,10 @@ public class ShippingServiceImpl implements ShippingService {
         if (!resale && !"SCRAP".equals(req.getResult())) {
             throw new BizException(ErrorCode.PARAM_ERROR, "非法质检结果: " + req.getResult());
         }
-        if (resale && CharSequenceUtil.isNotBlank(req.getConditionGrade())) {
-            try {
-                ConditionGrade.valueOf(req.getConditionGrade());
-            } catch (IllegalArgumentException e) {
-                throw new BizException(ErrorCode.PARAM_ERROR, "非法品相码: " + req.getConditionGrade());
-            }
-        }
 
-        List<OrderItem> items = orderItemMapper.selectList(
-                Wrappers.<OrderItem>lambdaQuery().eq(OrderItem::getOrderId, afterSale.getOrderId()));
-        for (OrderItem item : items) {
-            BookItem book = bookItemService.findById(item.getBookItemId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "图书实例不存在"));
-            if (resale) {
-                // 回 INBOUND，PDA 重新绑位后 → IN_STOCK → 自动补货/待上架（退货重上架不改成本）
-                if (!bookItemService.recheckResale(book.getId(), req.getConditionGrade())) {
-                    throw new BizException(ErrorCode.PARAM_ERROR,
-                            "册 " + book.getItemCode() + " 非退货质检状态");
-                }
-            } else {
-                if (!bookItemService.recheckScrap(book.getId())) {
-                    throw new BizException(ErrorCode.PARAM_ERROR,
-                            "册 " + book.getItemCode() + " 非退货质检状态");
-                }
-                stockLogService.record(book.getItemCode(), StockAction.LOSS,
-                        null, null, operatorId, "AS:" + afterSaleId);
-            }
-        }
+        // 退货质检入库（品相校验/册状态迁移/LOSS 流水，与平台售后共用）
+        returnInboundService.recheck(afterSale.getOrderId(), resale,
+                req.getConditionGrade(), operatorId, "AS:" + afterSaleId);
 
         afterSale.setRecheckResult(req.getResult());
         afterSale.setStatus("DONE");
